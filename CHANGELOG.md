@@ -1,3 +1,9 @@
+## [0.0.3](https://github.com/joutio/joutio-notification/compare/v0.0.2...v0.0.3) (2026-12-03)
+
+### Performance Improvements
+
+* **deps:** bump joutio-parent to 0.0.3 ([a549563](https://github.com/joutio/joutio-notification/commit/a54956339e2e0bab445717e67e2e61b80d01f476))
+
 ## [0.0.2](https://github.com/joutio/joutio-notification/compare/v0.0.1...v0.0.2) (2026-12-03)
 
 ### Bug Fixes
