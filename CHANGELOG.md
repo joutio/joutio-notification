@@ -1,3 +1,13 @@
+## [0.1.0](https://github.com/joutio/joutio-notification/compare/v0.0.3...v0.1.0) (2026-12-08)
+
+### ⚠ BREAKING CHANGES
+
+* **notification:** serve the notification and inbox records and their domain events
+
+### Features
+
+* **notification:** serve the notification and inbox records and their domain events ([ab35a78](https://github.com/joutio/joutio-notification/commit/ab35a78c8bbb284ae967c0cc40499a0ee2d158c5))
+
 ## [0.0.3](https://github.com/joutio/joutio-notification/compare/v0.0.2...v0.0.3) (2026-12-03)
 
 ### Performance Improvements
