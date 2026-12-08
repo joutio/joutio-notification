@@ -20,6 +20,7 @@ public final class NotificationEntityMapper {
                 .expiresAt(entity.getExpiresAt())
                 .readAt(entity.getReadAt())
                 .createdAt(entity.getCreatedAt())
+                .version(entity.getVersion())
                 .build();
     }
 
@@ -35,6 +36,7 @@ public final class NotificationEntityMapper {
         entity.setExpiresAt(notification.expiresAt());
         entity.setReadAt(notification.readAt());
         entity.setCreatedAt(notification.createdAt());
+        entity.setVersion(notification.version());
         return entity;
     }
 }

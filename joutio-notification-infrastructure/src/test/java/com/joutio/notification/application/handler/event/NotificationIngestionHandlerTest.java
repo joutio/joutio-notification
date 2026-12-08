@@ -35,6 +35,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 /**
@@ -160,10 +161,12 @@ class NotificationIngestionHandlerTest {
 
     @Test
     void accepted_expiresTheInvitationAndNotifiesTheChallenger() {
+        stored(NotificationType.CHALLENGE_RECEIVED, "invitation-1", "opponent");
+
         handler.on(new RoomEvent.RoomAcceptedEvent(
                 "room-1", "topic-1", "challenger", "opponent", RoomOrigin.CHALLENGE, AT.plusSeconds(86_400), AT));
 
-        verify(notificationRepository).expireBySourceIdAndType("room-1", NotificationType.CHALLENGE_RECEIVED, AT);
+        verify(commandGateway).send(new NotificationCommand.ExpireNotificationCommand("invitation-1", AT));
         NotificationCommand.CreateNotificationCommand created = createdNotification();
         assertThat(created.userId()).isEqualTo("challenger");
         assertThat(created.type()).isEqualTo(NotificationType.ROOM_ACCEPTED);
@@ -174,10 +177,12 @@ class NotificationIngestionHandlerTest {
 
     @Test
     void declined_expiresTheInvitationAndNotifiesTheChallenger() {
+        stored(NotificationType.CHALLENGE_RECEIVED, "invitation-1", "opponent");
+
         handler.on(new RoomEvent.RoomDeclinedEvent(
                 "room-1", "topic-1", "challenger", "opponent", RoomOrigin.CHALLENGE, AT));
 
-        verify(notificationRepository).expireBySourceIdAndType("room-1", NotificationType.CHALLENGE_RECEIVED, AT);
+        verify(commandGateway).send(new NotificationCommand.ExpireNotificationCommand("invitation-1", AT));
         NotificationCommand.CreateNotificationCommand created = createdNotification();
         assertThat(created.userId()).isEqualTo("challenger");
         assertThat(created.type()).isEqualTo(NotificationType.CHALLENGE_DECLINED);
@@ -189,6 +194,7 @@ class NotificationIngestionHandlerTest {
     void cancelled_deletesTheInvitationAndExpiresThePendingWizz() {
         when(notificationRepository.findBySourceIdAndType("room-1", NotificationType.CHALLENGE_RECEIVED))
                 .thenReturn(List.of(notification("notification-1", NotificationType.CHALLENGE_RECEIVED, AT)));
+        stored(NotificationType.WIZZ, "wizz-1", "opponent");
 
         handler.on(new RoomEvent.RoomCancelledEvent(
                 "room-1", "challenger", RoomCancelReason.PLAYER_CANCELLED, Set.of("challenger", "opponent"), AT));
@@ -198,7 +204,7 @@ class NotificationIngestionHandlerTest {
         verify(commandGateway).sendAndWait(captor.capture());
         assertThat(captor.getValue().notificationId()).isEqualTo("notification-1");
         assertThat(captor.getValue().userId()).isEqualTo("opponent");
-        verify(notificationRepository).expireBySourceIdAndType("room-1", NotificationType.WIZZ, AT);
+        verify(commandGateway).send(new NotificationCommand.ExpireNotificationCommand("wizz-1", AT));
     }
 
     @Test
@@ -268,45 +274,66 @@ class NotificationIngestionHandlerTest {
 
     @Test
     void expired_expiresTheInvitationAndTheWizzWithoutNotification() {
+        stored(NotificationType.CHALLENGE_RECEIVED, "invitation-1", "opponent");
+        stored(NotificationType.WIZZ, "wizz-1", "challenger");
+
         handler.on(new RoomEvent.RoomExpiredEvent("room-1", Set.of("challenger", "opponent"), AT));
 
-        verify(notificationRepository).expireBySourceIdAndType("room-1", NotificationType.CHALLENGE_RECEIVED, AT);
-        verify(notificationRepository).expireBySourceIdAndType("room-1", NotificationType.WIZZ, AT);
-        verifyNoInteractions(commandGateway);
+        verify(commandGateway).send(new NotificationCommand.ExpireNotificationCommand("invitation-1", AT));
+        verify(commandGateway).send(new NotificationCommand.ExpireNotificationCommand("wizz-1", AT));
+        verifyNoMoreInteractions(commandGateway);
     }
 
     @Test
     void purged_expiresWhatIsStillActionable() {
+        stored(NotificationType.CHALLENGE_RECEIVED, "invitation-1", "opponent");
+
         handler.on(new RoomEvent.RoomPurgedEvent("room-1", AT));
 
-        verify(notificationRepository).expireBySourceIdAndType("room-1", NotificationType.CHALLENGE_RECEIVED, AT);
-        verify(notificationRepository).expireBySourceIdAndType("room-1", NotificationType.WIZZ, AT);
-        verifyNoInteractions(commandGateway);
+        verify(commandGateway).send(new NotificationCommand.ExpireNotificationCommand("invitation-1", AT));
+        verifyNoMoreInteractions(commandGateway);
     }
 
     @Test
     void completed_attachesTheGameToTheAcceptance() {
+        stored(NotificationType.ROOM_ACCEPTED, "accepted-1", "challenger");
+        stored(NotificationType.WIZZ, "wizz-1", "opponent");
+
         handler.on(new RoomEvent.RoomCompletedEvent(
                 "room-1", "game-1", RoomOrigin.CHALLENGE, "challenger", Set.of("challenger", "opponent"), AT));
 
-        verify(notificationRepository).attachGameId("room-1", "game-1");
-        verify(notificationRepository).expireBySourceIdAndType("room-1", NotificationType.WIZZ, AT);
-        verifyNoInteractions(commandGateway);
+        verify(commandGateway).send(new NotificationCommand.AttachNotificationGameCommand("accepted-1", "game-1"));
+        verify(commandGateway).send(new NotificationCommand.ExpireNotificationCommand("wizz-1", AT));
+        verifyNoMoreInteractions(commandGateway);
     }
 
     @Test
     void roomEntered_expiresTheWizzOfTheArrivingPlayer() {
+        stored(NotificationType.WIZZ, "wizz-opponent", "opponent", "wizz-challenger", "challenger");
+
         handler.on(new RoomEvent.RoomEnteredEvent("room-1", "opponent", null, AT, "presence-1", Set.of("opponent")));
 
-        verify(notificationRepository).expireBySourceIdAndTypeAndUserId(
-                "room-1", NotificationType.WIZZ, "opponent", AT);
+        verify(commandGateway).send(new NotificationCommand.ExpireNotificationCommand("wizz-opponent", AT));
+        verifyNoMoreInteractions(commandGateway);
     }
 
     @Test
     void roomFailed_expiresPendingWizz() {
+        stored(NotificationType.WIZZ, "wizz-1", "opponent");
+
         handler.on(new RoomEvent.RoomFailedEvent("room-1", "GAME_CREATION_TIMEOUT", AT));
 
-        verify(notificationRepository).expireBySourceIdAndType("room-1", NotificationType.WIZZ, AT);
+        verify(commandGateway).send(new NotificationCommand.ExpireNotificationCommand("wizz-1", AT));
+    }
+
+    /** Notifications de la salle {@code room-1} déjà projetées : paires (id, destinataire). */
+    private void stored(NotificationType type, String... idsAndRecipients) {
+        List<Notification> notifications = new java.util.ArrayList<>();
+        for (int i = 0; i < idsAndRecipients.length; i += 2) {
+            notifications.add(notification(idsAndRecipients[i], type, AT.minusSeconds(60)).toBuilder()
+                    .userId(idsAndRecipients[i + 1]).build());
+        }
+        when(notificationRepository.findBySourceIdAndType("room-1", type)).thenReturn(notifications);
     }
 
     private static RoomEvent.RoomCreatedEvent invited(String roomId, RoomOrigin origin, String sourceGameId, Instant expiresAt) {

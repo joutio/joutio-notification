@@ -50,6 +50,23 @@ public interface NotificationCommand {
     ) implements NotificationCommand {
     }
 
+    /**
+     * L'action de la notification n'est plus possible à {@code expiredAt} (commande système de l'ingestion) ; sans
+     * effet si elle avait déjà expiré.
+     */
+    record ExpireNotificationCommand(
+            @TargetAggregateIdentifier String notificationId,
+            Instant expiredAt
+    ) implements NotificationCommand {
+    }
+
+    /** Rattache la partie créée depuis la salle acceptée (commande système de l'ingestion). */
+    record AttachNotificationGameCommand(
+            @TargetAggregateIdentifier String notificationId,
+            String gameId
+    ) implements NotificationCommand {
+    }
+
     /** Marque toutes les notifications non lues d'un joueur comme lues (fan-out). */
     record MarkAllNotificationsReadCommand(
             String userId

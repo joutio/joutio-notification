@@ -146,16 +146,14 @@ public class NotificationIngestionHandler {
     /** Défi accepté : l'invitation n'est plus actionnable, le lanceur est prévenu. */
     @EventHandler
     public void on(RoomEvent.RoomAcceptedEvent event) {
-        notificationRepository.expireBySourceIdAndType(
-                event.roomId(), NotificationType.CHALLENGE_RECEIVED, event.acceptedAt());
+        expire(event.roomId(), NotificationType.CHALLENGE_RECEIVED, event.acceptedAt());
         createIfAllowed(event.initiatorId(), NotificationType.ROOM_ACCEPTED, event.opponentId(),
                 event.roomId(), event.topicId(), null, null);
     }
 
     @EventHandler
     public void on(RoomEvent.RoomDeclinedEvent event) {
-        notificationRepository.expireBySourceIdAndType(
-                event.roomId(), NotificationType.CHALLENGE_RECEIVED, event.declinedAt());
+        expire(event.roomId(), NotificationType.CHALLENGE_RECEIVED, event.declinedAt());
         createIfAllowed(event.initiatorId(), NotificationType.CHALLENGE_DECLINED, event.opponentId(),
                 event.roomId(), null, null, null);
     }
@@ -163,17 +161,20 @@ public class NotificationIngestionHandler {
     /** Le joueur visé par une relance vient d'apparaître : la relance est honorée (trace expirée). */
     @EventHandler
     public void on(RoomEvent.RoomEnteredEvent event) {
-        notificationRepository.expireBySourceIdAndTypeAndUserId(
-                event.roomId(), NotificationType.WIZZ, event.playerId(), event.enteredAt());
+        notificationRepository.findBySourceIdAndType(event.roomId(), NotificationType.WIZZ).stream()
+                .filter(wizz -> wizz.userId().equals(event.playerId()))
+                .forEach(wizz -> commandGateway.send(
+                        new NotificationCommand.ExpireNotificationCommand(wizz.notificationId(), event.enteredAt())));
     }
 
     @EventHandler
     public void on(RoomEvent.RoomCompletedEvent event) {
         // Deep link : les notifications d'acceptation pointent vers la partie créée — l'inbox
         // peut rejoindre l'arène même après la purge de la salle (rétention 2 min).
-        notificationRepository.attachGameId(event.roomId(), event.gameId());
-        notificationRepository.expireBySourceIdAndType(
-                event.roomId(), NotificationType.WIZZ, event.completedAt());
+        notificationRepository.findBySourceIdAndType(event.roomId(), NotificationType.ROOM_ACCEPTED)
+                .forEach(accepted -> commandGateway.send(new NotificationCommand.AttachNotificationGameCommand(
+                        accepted.notificationId(), event.gameId())));
+        expire(event.roomId(), NotificationType.WIZZ, event.completedAt());
     }
 
     /**
@@ -183,8 +184,7 @@ public class NotificationIngestionHandler {
     @EventHandler
     public void on(RoomEvent.RoomCancelledEvent event) {
         deleteAll(event.roomId(), NotificationType.CHALLENGE_RECEIVED);
-        notificationRepository.expireBySourceIdAndType(
-                event.roomId(), NotificationType.WIZZ, event.cancelledAt());
+        expire(event.roomId(), NotificationType.WIZZ, event.cancelledAt());
     }
 
     /** Invitation sans réponse ou salle jamais lancée : rien n'est plus actionnable. */
@@ -196,8 +196,7 @@ public class NotificationIngestionHandler {
     /** Échec de préparation : la relance en attente n'est plus actionnable. */
     @EventHandler
     public void on(RoomEvent.RoomFailedEvent event) {
-        notificationRepository.expireBySourceIdAndType(
-                event.roomId(), NotificationType.WIZZ, event.failedAt());
+        expire(event.roomId(), NotificationType.WIZZ, event.failedAt());
     }
 
     /** Filet : la purge suit normalement un état terminal déjà traité. */
@@ -207,8 +206,15 @@ public class NotificationIngestionHandler {
     }
 
     private void expireActionable(String roomId, Instant at) {
-        notificationRepository.expireBySourceIdAndType(roomId, NotificationType.CHALLENGE_RECEIVED, at);
-        notificationRepository.expireBySourceIdAndType(roomId, NotificationType.WIZZ, at);
+        expire(roomId, NotificationType.CHALLENGE_RECEIVED, at);
+        expire(roomId, NotificationType.WIZZ, at);
+    }
+
+    /** Expire les entrées d'une source (commande par notification, sans effet si elle avait déjà expiré). */
+    private void expire(String sourceId, NotificationType type, Instant at) {
+        for (Notification notification : notificationRepository.findBySourceIdAndType(sourceId, type)) {
+            commandGateway.send(new NotificationCommand.ExpireNotificationCommand(notification.notificationId(), at));
+        }
     }
 
     // =====================================================================

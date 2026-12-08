@@ -12,7 +12,6 @@ import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 
@@ -46,27 +45,6 @@ public class NotificationRepositoryAdapter implements NotificationRepositoryPort
     }
 
     @Override
-    @Transactional
-    public void expireBySourceIdAndType(String sourceId, NotificationType type, Instant expiredAt) {
-        repository.expireBySourceIdAndType(sourceId, type, expiredAt);
-    }
-
-    @Override
-    @Transactional
-    public void expireBySourceIdAndTypeAndUserId(String sourceId,
-                                                 NotificationType type,
-                                                 String userId,
-                                                 Instant expiredAt) {
-        repository.expireBySourceIdAndTypeAndUserId(sourceId, type, userId, expiredAt);
-    }
-
-    @Override
-    @Transactional
-    public void attachGameId(String sourceId, String gameId) {
-        repository.attachGameId(sourceId, NotificationType.ROOM_ACCEPTED, gameId);
-    }
-
-    @Override
     @Transactional(readOnly = true)
     public Optional<Notification> findById(String notificationId) {
         return repository.findById(notificationId).map(NotificationEntityMapper::toDomain);
@@ -88,13 +66,7 @@ public class NotificationRepositoryAdapter implements NotificationRepositoryPort
         List<Notification> content = result.getContent().stream()
                 .map(NotificationEntityMapper::toDomain)
                 .toList();
-        return new NotificationPage(content, result.getTotalElements());
-    }
-
-    @Override
-    @Transactional(readOnly = true)
-    public long countUnread(String userId) {
-        return repository.countByUserIdAndReadAtIsNull(userId);
+        return NotificationPage.of(content, result.getTotalElements(), page, size);
     }
 
     @Override

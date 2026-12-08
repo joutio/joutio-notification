@@ -18,31 +18,11 @@ public interface NotificationRepositoryPort {
     /** Notifications d'une source pour un type donné (ex. invitations d'une salle). */
     List<Notification> findBySourceIdAndType(String sourceId, NotificationType type);
 
-    /** Expire les notifications d'une source pour un type donné (invitation résolue, relance d'une salle close). */
-    void expireBySourceIdAndType(String sourceId, NotificationType type, java.time.Instant expiredAt);
-
-    /**
-     * Expire les notifications d'une source pour un type et un destinataire donnés (ex. relance
-     * honorée : le joueur visé vient de rejoindre la salle).
-     */
-    void expireBySourceIdAndTypeAndUserId(String sourceId,
-                                          NotificationType type,
-                                          String userId,
-                                          java.time.Instant expiredAt);
-
-    /**
-     * Rattache la partie créée depuis une salle aux notifications d'acceptation déjà émises
-     * (deep link vers l'arène une fois la salle purgée).
-     */
-    void attachGameId(String sourceId, String gameId);
-
     Optional<Notification> findById(String notificationId);
 
     boolean existsById(String notificationId);
 
     NotificationPage page(String userId, boolean unreadOnly, int page, int size);
-
-    long countUnread(String userId);
 
     List<String> findUnreadIds(String userId);
 

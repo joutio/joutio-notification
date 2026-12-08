@@ -1,75 +1,47 @@
 package com.joutio.notification.application.projection;
 
+import com.joutio.microservice.core.domain.model.event.EventEnvelope;
 import com.joutio.notification.domain.event.NotificationEvent;
 import com.joutio.notification.domain.model.Notification;
 import com.joutio.notification.domain.port.out.NotificationRepositoryPort;
-import com.joutio.notification.application.service.UnreadNotifications;
+import com.joutio.notification.domain.query.NotificationQuery.GetNotificationQuery;
 import org.axonframework.config.ProcessingGroup;
 import org.axonframework.eventhandling.EventHandler;
+import org.axonframework.eventhandling.SequenceNumber;
+import org.axonframework.eventhandling.Timestamp;
+import org.axonframework.queryhandling.QueryUpdateEmitter;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Instant;
+
 /**
- * Projection du read model « inbox ». La date de lecture évolue, et la suppression est un
- * hard delete de la ligne (l'agrégat, lui, est marqué supprimé dans l'event store). Chaque écriture émet la ressource
- * {@code unread-notifications} du destinataire.
+ * Read model de l'inbox ({@code notification_entry}) : chaque événement porte la {@link Notification} entière, écrite
+ * telle quelle (la suppression purge la ligne), puis émis à {@link GetNotificationQuery} en {@link EventEnvelope}.
  */
 @Component
 @ProcessingGroup("notification-projection")
 public class NotificationProjection {
 
     private final NotificationRepositoryPort repository;
-    private final UnreadNotifications unread;
+    private final QueryUpdateEmitter emitter;
 
-    public NotificationProjection(NotificationRepositoryPort repository, UnreadNotifications unread) {
+    public NotificationProjection(NotificationRepositoryPort repository, QueryUpdateEmitter emitter) {
         this.repository = repository;
-        this.unread = unread;
+        this.emitter = emitter;
     }
 
     @EventHandler
     @Transactional
-    public void on(NotificationEvent.NotificationCreatedEvent event) {
-        repository.save(Notification.builder()
-                .notificationId(event.notificationId())
-                .userId(event.userId())
-                .type(event.type())
-                .actorId(event.actorId())
-                .sourceId(event.sourceId())
-                .topicId(event.topicId())
-                .gameId(event.gameId())
-                .expiresAt(event.expiresAt())
-                .readAt(null)
-                .createdAt(event.createdAt())
-                .build());
-        unread.changed(event.userId());
-    }
-
-    @EventHandler
-    @Transactional
-    public void on(NotificationEvent.NotificationReadEvent event) {
-        repository.findById(event.notificationId()).ifPresent(notification -> {
-            repository.save(notification.toBuilder()
-                    .readAt(event.readAt())
-                    .build());
-            unread.changed(notification.userId());
-        });
-    }
-
-    @EventHandler
-    @Transactional
-    public void on(NotificationEvent.NotificationUnreadEvent event) {
-        repository.findById(event.notificationId()).ifPresent(notification -> {
-            repository.save(notification.toBuilder()
-                    .readAt(null)
-                    .build());
-            unread.changed(notification.userId());
-        });
-    }
-
-    @EventHandler
-    @Transactional
-    public void on(NotificationEvent.NotificationDeletedEvent event) {
-        repository.deleteById(event.notificationId());
-        unread.changed(event.userId());
+    public void on(NotificationEvent event, @SequenceNumber long sequence, @Timestamp Instant at) {
+        Notification notification = event.notification();
+        if (notification == null) {
+            repository.deleteById(event.notificationId());
+        } else {
+            repository.save(notification);
+        }
+        String key = GetNotificationQuery.key(event.userId(), event.notificationId());
+        emitter.emit(GetNotificationQuery.class, query -> query.key().equals(key),
+                EventEnvelope.of(key, sequence, at, event));
     }
 }

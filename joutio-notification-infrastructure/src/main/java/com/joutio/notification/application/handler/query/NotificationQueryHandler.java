@@ -1,14 +1,16 @@
 package com.joutio.notification.application.handler.query;
 
-import com.joutio.notification.application.service.UnreadNotifications;
-import com.joutio.notification.domain.model.NotificationPageResponse;
-import com.joutio.notification.domain.model.UnreadNotificationsResponse;
+import com.joutio.notification.domain.model.Notification;
 import com.joutio.notification.domain.model.NotificationCategory;
+import com.joutio.notification.domain.model.NotificationInbox;
+import com.joutio.notification.domain.model.NotificationPage;
 import com.joutio.notification.domain.model.NotificationPreference;
+import com.joutio.notification.domain.port.out.NotificationInboxRepositoryPort;
 import com.joutio.notification.domain.port.out.NotificationPreferenceRepositoryPort;
 import com.joutio.notification.domain.port.out.NotificationRepositoryPort;
 import com.joutio.notification.domain.query.NotificationQuery;
 import org.axonframework.queryhandling.QueryHandler;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
 import java.time.Instant;
@@ -22,26 +24,33 @@ import java.util.stream.Collectors;
 public class NotificationQueryHandler {
 
     private final NotificationRepositoryPort notificationRepository;
+    private final NotificationInboxRepositoryPort inboxRepository;
     private final NotificationPreferenceRepositoryPort preferenceRepository;
-    private final UnreadNotifications unread;
 
     public NotificationQueryHandler(NotificationRepositoryPort notificationRepository,
-                                    NotificationPreferenceRepositoryPort preferenceRepository,
-                                    UnreadNotifications unread) {
+                                    NotificationInboxRepositoryPort inboxRepository,
+                                    NotificationPreferenceRepositoryPort preferenceRepository) {
         this.notificationRepository = notificationRepository;
+        this.inboxRepository = inboxRepository;
         this.preferenceRepository = preferenceRepository;
-        this.unread = unread;
     }
 
     @QueryHandler
-    public NotificationPageResponse handle(NotificationQuery.GetNotificationsQuery query) {
-        return NotificationPageResponse.of(notificationRepository.page(
-                query.userId(), query.unreadOnly(), query.page(), query.size()), query.page(), query.size());
+    public NotificationPage handle(NotificationQuery.GetNotificationsQuery query) {
+        return notificationRepository.page(query.userId(), query.unreadOnly(), query.page(), query.size());
+    }
+
+    /** La notification telle que stockée, seulement pour son destinataire. */
+    @QueryHandler
+    public @Nullable Notification handle(NotificationQuery.GetNotificationQuery query) {
+        return notificationRepository.findById(query.notificationId())
+                .filter(notification -> notification.userId().equals(query.userId()))
+                .orElse(null);
     }
 
     @QueryHandler
-    public UnreadNotificationsResponse handle(NotificationQuery.GetUnreadNotificationsQuery query) {
-        return unread.read(query.userId());
+    public NotificationInbox handle(NotificationQuery.GetNotificationInboxQuery query) {
+        return inboxRepository.find(query.userId()).orElseGet(() -> NotificationInbox.empty(query.userId()));
     }
 
     /** Toutes les catégories sont renvoyées : défaut activé si aucune préférence enregistrée. */
