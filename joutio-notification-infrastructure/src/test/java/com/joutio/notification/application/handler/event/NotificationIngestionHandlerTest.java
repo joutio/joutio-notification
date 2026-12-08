@@ -72,7 +72,7 @@ class NotificationIngestionHandlerTest {
         handler.on(new UserEvent.UserSuspendedEvent(
                 "user-1", "user@joutio.dev", "suspension-1",
                 com.joutio.identity.domain.model.UserSuspensionReason.HARASSMENT,
-                "internal", "admin-1", AT, null));
+                "internal", "admin-1", AT, null, null));
 
         ArgumentCaptor<NotificationCommand.CreateNotificationCommand> captor =
                 ArgumentCaptor.forClass(NotificationCommand.CreateNotificationCommand.class);
