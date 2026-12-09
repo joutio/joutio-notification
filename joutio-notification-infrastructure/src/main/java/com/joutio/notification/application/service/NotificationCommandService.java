@@ -2,37 +2,45 @@ package com.joutio.notification.application.service;
 
 import com.joutio.notification.domain.command.NotificationCommand;
 import com.joutio.notification.domain.port.out.NotificationRepositoryPort;
+import com.joutio.notification.domain.query.Notification;
 import org.axonframework.commandhandling.CommandHandler;
 import org.axonframework.commandhandling.gateway.CommandGateway;
+import org.jmolecules.ddd.annotation.Service;
 import org.springframework.stereotype.Component;
 
 /**
- * Handler de commande sans état : « tout marquer lu » et « tout supprimer » se traduisent par un
- * fan-out de commandes unitaires (idempotentes, chacune vérifiant le propriétaire).
+ * « Tout lire » et « tout supprimer », sans état : une commande unitaire par notification du joueur, chacune vérifiée
+ * par son agrégat.
  */
+@Service
 @Component
 public class NotificationCommandService {
 
-    private final NotificationRepositoryPort notificationRepository;
-    private final CommandGateway commandGateway;
+    private final NotificationRepositoryPort notifications;
+    private final CommandGateway commands;
 
-    public NotificationCommandService(NotificationRepositoryPort notificationRepository,
-                                      CommandGateway commandGateway) {
-        this.notificationRepository = notificationRepository;
-        this.commandGateway = commandGateway;
+    public NotificationCommandService(NotificationRepositoryPort notifications, CommandGateway commands) {
+        this.notifications = notifications;
+        this.commands = commands;
     }
 
     @CommandHandler
     public void handle(NotificationCommand.MarkAllNotificationsReadCommand command) {
-        notificationRepository.findUnreadIds(command.userId()).forEach(notificationId ->
-                commandGateway.send(new NotificationCommand.MarkNotificationReadCommand(
-                        notificationId, command.userId())));
+        for (Notification notification : notifications.findUnread(command.recipientId())) {
+            commands.send(new NotificationCommand.MarkNotificationReadCommand(
+                    notification.notificationId(),
+                    command.recipientId(),
+                    command.readAt()));
+        }
     }
 
     @CommandHandler
     public void handle(NotificationCommand.DeleteAllNotificationsCommand command) {
-        notificationRepository.findAllIds(command.userId()).forEach(notificationId ->
-                commandGateway.send(new NotificationCommand.DeleteNotificationCommand(
-                        notificationId, command.userId())));
+        for (Notification notification : notifications.findByRecipient(command.recipientId())) {
+            commands.send(new NotificationCommand.DeleteNotificationCommand(
+                    notification.notificationId(),
+                    command.recipientId(),
+                    command.deletedAt()));
+        }
     }
 }

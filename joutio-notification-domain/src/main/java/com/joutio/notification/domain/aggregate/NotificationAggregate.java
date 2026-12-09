@@ -2,144 +2,153 @@ package com.joutio.notification.domain.aggregate;
 
 import com.joutio.notification.domain.command.NotificationCommand;
 import com.joutio.notification.domain.event.NotificationEvent;
-import com.joutio.notification.domain.exception.NotificationExceptions;
-import com.joutio.notification.domain.model.Notification;
-import org.apache.commons.lang3.StringUtils;
+import com.joutio.notification.domain.exception.NotificationProblems;
+import com.joutio.notification.domain.identifier.GameIdentifier;
+import com.joutio.notification.domain.identifier.NotificationIdentifier;
+import com.joutio.notification.domain.identifier.PlayerIdentifier;
 import org.axonframework.commandhandling.CommandHandler;
 import org.axonframework.eventsourcing.EventSourcingHandler;
 import org.axonframework.modelling.command.AggregateIdentifier;
 import org.axonframework.modelling.command.AggregateLifecycle;
 import org.axonframework.spring.stereotype.Aggregate;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import org.jmolecules.ddd.types.AggregateRoot;
+import org.jspecify.annotations.Nullable;
 
 import java.time.Instant;
-import java.util.Objects;
-
-import static org.axonframework.modelling.command.AggregateLifecycle.apply;
 
 /**
- * NotificationAggregate — une notification personnelle (inbox).
- * <p>
- * Créée par l'ingestion d'un événement de domaine (identifiant déterministe : la relecture est idempotente). Le
- * destinataire peut la marquer lue, non lue, ou la supprimer ; personne d'autre. L'ingestion l'expire et lui rattache
- * une partie. Chaque événement porte la {@link Notification} entière, à la version de son événement. La suppression est
- * un hard delete : l'agrégat est marqué supprimé et la projection purge la ligne.
+ * Une notification d'un joueur, créée par l'ingestion d'un événement d'un autre contexte. Seul son destinataire la lit,
+ * la repasse en non lue ou la supprime ; l'ingestion l'expire et lui rattache une partie. Un type anonyme ne garde
+ * jamais d'acteur. La suppression marque l'agrégat supprimé.
  */
 @Aggregate
-public class NotificationAggregate {
-
-    private static final Logger logger = LoggerFactory.getLogger(NotificationAggregate.class);
+public class NotificationAggregate implements AggregateRoot<NotificationAggregate, NotificationIdentifier> {
 
     @AggregateIdentifier
-    private String notificationId;
-    private Notification notification;
+    private NotificationIdentifier notificationId;
+    private PlayerIdentifier recipientId;
+    private boolean read;
+    private @Nullable Instant expiresAt;
+    private @Nullable GameIdentifier gameId;
 
     protected NotificationAggregate() {
     }
 
     @CommandHandler
     public NotificationAggregate(NotificationCommand.CreateNotificationCommand command) {
-        if (StringUtils.isBlank(command.userId())) {
-            throw new NotificationExceptions.MissingRecipientProblem(command.notificationId());
+        if (command.type().anonymous() && command.actor() != null) {
+            throw new NotificationProblems.AnonymousNotificationActorProblem(command.notificationId().value());
         }
-        logger.debug("Creating notification: id={}, userId={}, type={}",
-                command.notificationId(), command.userId(), command.type());
-        String actorId = Notification.visibleActor(command.type(), command.actorId());
-        Instant now = Instant.now();
-        apply(new NotificationEvent.NotificationCreatedEvent(
+        AggregateLifecycle.apply(new NotificationEvent.NotificationCreatedEvent(
                 command.notificationId(),
-                command.userId(),
+                command.recipientId(),
                 command.type(),
-                actorId,
-                actorId == null ? null : command.actorPseudonym(),
+                command.actor(),
                 command.sourceId(),
                 command.topicId(),
                 command.gameId(),
+                command.topicUnpublishReason(),
                 command.expiresAt(),
-                now,
-                new Notification(command.notificationId(), command.userId(), command.type(), actorId,
-                        command.sourceId(), command.topicId(), command.gameId(), command.expiresAt(), null, now,
-                        nextVersion())));
+                command.createdAt()));
+    }
+
+    @Override
+    public NotificationIdentifier getId() {
+        return notificationId;
     }
 
     @CommandHandler
     public void handle(NotificationCommand.MarkNotificationReadCommand command) {
-        requireOwner(command.userId());
-        if (notification.readAt() != null) {
+        requireRecipient(command.requestedBy());
+        if (read) {
             return;
         }
-        Instant now = Instant.now();
-        apply(new NotificationEvent.NotificationReadEvent(notificationId, notification.userId(), now,
-                next(notification.toBuilder().readAt(now))));
+        AggregateLifecycle.apply(new NotificationEvent.NotificationReadEvent(
+                notificationId,
+                recipientId,
+                command.readAt()));
     }
 
-    /** Seul le destinataire peut repasser sa notification en non lue (idempotent). */
     @CommandHandler
     public void handle(NotificationCommand.MarkNotificationUnreadCommand command) {
-        requireOwner(command.userId());
-        if (notification.readAt() == null) {
+        requireRecipient(command.requestedBy());
+        if (!read) {
             return;
         }
-        apply(new NotificationEvent.NotificationUnreadEvent(notificationId, notification.userId(), Instant.now(),
-                next(notification.toBuilder().readAt(null))));
+        AggregateLifecycle.apply(new NotificationEvent.NotificationUnreadEvent(
+                notificationId,
+                recipientId,
+                command.unreadAt()));
     }
 
     /** Sans effet si l'action avait déjà expiré à cette date. */
     @CommandHandler
     public void handle(NotificationCommand.ExpireNotificationCommand command) {
-        Instant expiresAt = notification.expiresAt();
         if (expiresAt != null && !expiresAt.isAfter(command.expiredAt())) {
             return;
         }
-        apply(new NotificationEvent.NotificationExpiredEvent(notificationId, notification.userId(),
-                command.expiredAt(), next(notification.toBuilder().expiresAt(command.expiredAt()))));
+        AggregateLifecycle.apply(new NotificationEvent.NotificationExpiredEvent(
+                notificationId,
+                recipientId,
+                command.expiredAt()));
     }
 
     @CommandHandler
     public void handle(NotificationCommand.AttachNotificationGameCommand command) {
-        if (Objects.equals(command.gameId(), notification.gameId())) {
+        if (command.gameId().equals(gameId)) {
             return;
         }
-        apply(new NotificationEvent.NotificationGameAttachedEvent(notificationId, notification.userId(),
-                command.gameId(), next(notification.toBuilder().gameId(command.gameId()))));
+        AggregateLifecycle.apply(new NotificationEvent.NotificationGameAttachedEvent(
+                notificationId,
+                recipientId,
+                command.gameId()));
     }
 
-    /** Seul le destinataire peut supprimer sa notification (hard delete, standard Axon). */
     @CommandHandler
     public void handle(NotificationCommand.DeleteNotificationCommand command) {
-        requireOwner(command.userId());
-        logger.debug("Deleting notification: id={}, userId={}", notificationId, command.userId());
-        apply(new NotificationEvent.NotificationDeletedEvent(notificationId, notification.userId(), Instant.now()));
+        requireRecipient(command.requestedBy());
+        AggregateLifecycle.apply(new NotificationEvent.NotificationDeletedEvent(
+                notificationId,
+                recipientId,
+                command.deletedAt()));
     }
 
-    private void requireOwner(String userId) {
-        if (!userId.equals(notification.userId())) {
-            throw new NotificationExceptions.NotNotificationOwnerProblem(notificationId, userId);
+    private void requireRecipient(PlayerIdentifier requestedBy) {
+        if (!recipientId.equals(requestedBy)) {
+            throw new NotificationProblems.NotNotificationRecipientProblem(notificationId.value(), requestedBy.value());
         }
     }
 
-    /** L'état suivant, à la version de l'événement qui le portera. */
-    private static Notification next(Notification.NotificationBuilder builder) {
-        return builder.version(nextVersion()).build();
-    }
-
-    /** Séquence du prochain événement : la version qu'il porte, quel que soit l'historique. */
-    private static long nextVersion() {
-        Long current = AggregateLifecycle.getVersion();
-        return current == null ? 0 : current + 1;
-    }
-
-    // ============================ Event Sourcing ============================
-
-    /** L'état est la notification portée par l'événement ; la suppression marque l'agrégat supprimé. */
     @EventSourcingHandler
-    public void on(NotificationEvent event) {
+    void on(NotificationEvent.NotificationCreatedEvent event) {
         this.notificationId = event.notificationId();
-        if (event instanceof NotificationEvent.NotificationDeletedEvent) {
-            AggregateLifecycle.markDeleted();
-        } else {
-            this.notification = event.notification();
-        }
+        this.recipientId = event.recipientId();
+        this.expiresAt = event.expiresAt();
+        this.gameId = event.gameId();
+    }
+
+    @EventSourcingHandler
+    void on(NotificationEvent.NotificationReadEvent event) {
+        this.read = true;
+    }
+
+    @EventSourcingHandler
+    void on(NotificationEvent.NotificationUnreadEvent event) {
+        this.read = false;
+    }
+
+    @EventSourcingHandler
+    void on(NotificationEvent.NotificationExpiredEvent event) {
+        this.expiresAt = event.expiredAt();
+    }
+
+    @EventSourcingHandler
+    void on(NotificationEvent.NotificationGameAttachedEvent event) {
+        this.gameId = event.gameId();
+    }
+
+    @EventSourcingHandler
+    void on(NotificationEvent.NotificationDeletedEvent event) {
+        AggregateLifecycle.markDeleted();
     }
 }

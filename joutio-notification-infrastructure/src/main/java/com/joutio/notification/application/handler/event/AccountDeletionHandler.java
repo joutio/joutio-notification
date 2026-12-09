@@ -1,65 +1,79 @@
 package com.joutio.notification.application.handler.event;
 
 import com.joutio.axon.autoconfigure.erasure.AxonEventStoreErasureService;
-import com.joutio.identity.domain.event.UserEvent.UserAccountDeletedEvent;
-import com.joutio.notification.domain.command.NotificationInboxCommand;
-import com.joutio.notification.domain.command.NotificationInboxCommand.CountUnreadNotificationCommand;
+import com.joutio.identity.domain.event.UserEvent;
+import com.joutio.notification.application.service.NotificationInboxCounter;
+import com.joutio.notification.domain.identifier.NotificationPreferenceIdentifier;
+import com.joutio.notification.domain.identifier.PlayerIdentifier;
 import com.joutio.notification.domain.port.out.ActorPseudonymPort;
-import org.axonframework.commandhandling.gateway.CommandGateway;
+import com.joutio.notification.domain.port.out.NotificationInboxRepositoryPort;
+import com.joutio.notification.domain.port.out.NotificationPreferencesRepositoryPort;
+import com.joutio.notification.domain.port.out.NotificationRepositoryPort;
+import com.joutio.notification.domain.query.Notification;
 import org.axonframework.config.ProcessingGroup;
 import org.axonframework.eventhandling.EventHandler;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.time.Instant;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 
 /**
- * Supprime l'inbox, la boîte et les préférences d'un compte supprimé, les notifications dont il était l'acteur (leur
- * événement porte son pseudonyme) et sa copie de pseudonyme, puis leurs agrégats dans l'event store. Les destinataires
- * de ces notifications ne les comptent plus parmi leurs non-lues (commandes de boîte).
+ * Efface ce qui touche un compte supprimé : ses notifications, sa boîte, ses préférences, sa copie de pseudonyme et
+ * les notifications dont il était l'acteur, puis leurs agrégats dans l'event store. Les boîtes des autres
+ * destinataires de ces notifications sont recomptées.
  */
 @Component
 @ProcessingGroup("account-deletion-notification")
 public class AccountDeletionHandler {
 
-    private final JdbcTemplate jdbcTemplate;
-    private final AxonEventStoreErasureService eventStoreErasureService;
+    private final NotificationRepositoryPort notifications;
+    private final NotificationInboxRepositoryPort inboxes;
+    private final NotificationPreferencesRepositoryPort preferences;
     private final ActorPseudonymPort pseudonyms;
-    private final CommandGateway commands;
+    private final NotificationInboxCounter inboxCounter;
+    private final AxonEventStoreErasureService eventStoreErasure;
 
-    public AccountDeletionHandler(JdbcTemplate jdbcTemplate,
-                                  AxonEventStoreErasureService eventStoreErasureService,
+    public AccountDeletionHandler(NotificationRepositoryPort notifications,
+                                  NotificationInboxRepositoryPort inboxes,
+                                  NotificationPreferencesRepositoryPort preferences,
                                   ActorPseudonymPort pseudonyms,
-                                  CommandGateway commands) {
-        this.jdbcTemplate = jdbcTemplate;
-        this.eventStoreErasureService = eventStoreErasureService;
+                                  NotificationInboxCounter inboxCounter,
+                                  AxonEventStoreErasureService eventStoreErasure) {
+        this.notifications = notifications;
+        this.inboxes = inboxes;
+        this.preferences = preferences;
         this.pseudonyms = pseudonyms;
-        this.commands = commands;
+        this.inboxCounter = inboxCounter;
+        this.eventStoreErasure = eventStoreErasure;
     }
 
     @EventHandler
     @Transactional
-    public void on(UserAccountDeletedEvent event) {
-        String userId = event.userId();
-        List<String> erasedAggregates = new ArrayList<>(jdbcTemplate.queryForList(
-                "SELECT notification_id FROM notification_entry WHERE user_id = ? OR actor_id = ?",
-                String.class, userId, userId));
-        List<CountUnreadNotificationCommand> uncounted = jdbcTemplate.query("""
-                        SELECT user_id, notification_id FROM notification_entry
-                        WHERE actor_id = ? AND user_id <> ? AND read_at IS NULL""",
-                (row, index) -> CountUnreadNotificationCommand.of(row.getString("user_id"),
-                        row.getString("notification_id"), false, event.deletedAt()),
-                userId, userId);
-        jdbcTemplate.update("DELETE FROM notification_entry WHERE user_id = ? OR actor_id = ?", userId, userId);
-        jdbcTemplate.update("DELETE FROM notification_preference_entry WHERE user_id = ?", userId);
-        jdbcTemplate.update("DELETE FROM notification_inbox WHERE user_id = ?", userId);
-        pseudonyms.delete(userId);
-        uncounted.forEach(commands::send);
-        erasedAggregates.add(userId); // agrégat de préférences : identifiant = userId
-        erasedAggregates.add(NotificationInboxCommand.inboxId(userId));
-        eventStoreErasureService.eraseAggregates(erasedAggregates);
+    public void on(UserEvent.UserAccountDeletedEvent event) {
+        PlayerIdentifier player = new PlayerIdentifier(event.userId().value());
+        List<String> erasedAggregates = new ArrayList<>();
+        for (Notification received : notifications.findByRecipient(player)) {
+            erasedAggregates.add(received.notificationId().value());
+        }
+        Set<PlayerIdentifier> otherRecipients = new LinkedHashSet<>();
+        for (Notification acted : notifications.findByActor(player)) {
+            erasedAggregates.add(acted.notificationId().value());
+            if (!acted.recipientId().equals(player)) {
+                otherRecipients.add(acted.recipientId());
+            }
+        }
+        notifications.deleteByRecipient(player);
+        notifications.deleteByActor(player);
+        inboxes.delete(player);
+        preferences.delete(player);
+        pseudonyms.delete(player);
+        for (PlayerIdentifier recipient : otherRecipients) {
+            inboxCounter.recount(recipient, event.deletedAt());
+        }
+        erasedAggregates.add(NotificationPreferenceIdentifier.of(player).value());
+        eventStoreErasure.eraseAggregates(erasedAggregates);
     }
 }

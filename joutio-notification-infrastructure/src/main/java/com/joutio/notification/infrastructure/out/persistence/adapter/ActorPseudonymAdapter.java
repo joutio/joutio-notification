@@ -1,35 +1,50 @@
 package com.joutio.notification.infrastructure.out.persistence.adapter;
 
+import com.joutio.notification.domain.identifier.PlayerIdentifier;
+import com.joutio.notification.domain.model.ActorPseudonym;
 import com.joutio.notification.domain.port.out.ActorPseudonymPort;
-import org.springframework.jdbc.core.JdbcTemplate;
+import com.joutio.notification.infrastructure.out.persistence.entity.ActorPseudonymJpaEntity;
+import com.joutio.notification.infrastructure.out.persistence.repository.ActorPseudonymJpaRepository;
+import org.jmolecules.architecture.hexagonal.SecondaryAdapter;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Optional;
 
 @Component
+@SecondaryAdapter
 public class ActorPseudonymAdapter implements ActorPseudonymPort {
 
-    private final JdbcTemplate jdbcTemplate;
+    private final ActorPseudonymJpaRepository pseudonyms;
 
-    public ActorPseudonymAdapter(JdbcTemplate jdbcTemplate) {
-        this.jdbcTemplate = jdbcTemplate;
+    public ActorPseudonymAdapter(ActorPseudonymJpaRepository pseudonyms) {
+        this.pseudonyms = pseudonyms;
     }
 
     @Override
-    public void save(String userId, String pseudonym) {
-        jdbcTemplate.update("""
-                INSERT INTO actor_pseudonym (user_id, pseudonym) VALUES (?, ?)
-                ON CONFLICT (user_id) DO UPDATE SET pseudonym = EXCLUDED.pseudonym""", userId, pseudonym);
+    @Transactional
+    public void save(PlayerIdentifier playerId, ActorPseudonym pseudonym) {
+        ActorPseudonymJpaEntity entity = new ActorPseudonymJpaEntity();
+        entity.setPlayerId(playerId.value());
+        entity.setPseudonym(pseudonym.value());
+        pseudonyms.save(entity);
     }
 
     @Override
-    public Optional<String> find(String userId) {
-        return jdbcTemplate.queryForList("SELECT pseudonym FROM actor_pseudonym WHERE user_id = ?", String.class, userId)
-                .stream().findFirst();
+    @Transactional(readOnly = true)
+    public Optional<ActorPseudonym> find(PlayerIdentifier playerId) {
+        return pseudonyms.findById(playerId.value()).map(entity -> new ActorPseudonym(entity.getPseudonym()));
     }
 
     @Override
-    public void delete(String userId) {
-        jdbcTemplate.update("DELETE FROM actor_pseudonym WHERE user_id = ?", userId);
+    @Transactional
+    public void delete(PlayerIdentifier playerId) {
+        pseudonyms.deleteById(playerId.value());
+    }
+
+    @Override
+    @Transactional
+    public void deleteAll() {
+        pseudonyms.deleteAll();
     }
 }

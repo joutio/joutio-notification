@@ -12,11 +12,11 @@ import lombok.Setter;
 @Setter
 @Entity
 @Table(name = "notification_inbox")
-public class NotificationInboxEntity {
+public class NotificationInboxJpaEntity {
 
     @Id
-    @Column(name = "user_id", nullable = false)
-    private String userId;
+    @Column(name = "recipient_id", nullable = false)
+    private String recipientId;
 
     @Column(name = "unread", nullable = false)
     private int unread;

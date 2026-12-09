@@ -1,39 +1,77 @@
 package com.joutio.notification.domain.aggregate;
 
-import com.joutio.axon.test.JoutioAxonMatchers;
-import com.joutio.notification.domain.command.NotificationCommand;
-import com.joutio.notification.domain.event.NotificationPreferenceUpdatedEvent;
+import com.joutio.notification.domain.command.NotificationPreferenceCommand;
+import com.joutio.notification.domain.event.NotificationPreferenceEvent;
+import com.joutio.notification.domain.exception.NotificationProblems;
+import com.joutio.notification.domain.identifier.PlayerIdentifier;
 import com.joutio.notification.domain.model.NotificationCategory;
 import org.axonframework.test.aggregate.AggregateTestFixture;
 import org.junit.jupiter.api.Test;
 
+import java.time.Instant;
+
 class NotificationPreferenceAggregateTest {
 
-    private static final String USER = "user-1";
+    private static final PlayerIdentifier PLAYER = new PlayerIdentifier("player-1");
+    private static final Instant AT = Instant.parse("2026-12-03T10:00:00Z");
 
     private final AggregateTestFixture<NotificationPreferenceAggregate> fixture =
             new AggregateTestFixture<>(NotificationPreferenceAggregate.class);
 
-    @Test
-    void update_createsAggregateIfMissing() {
-        fixture.givenNoPriorActivity()
-                .when(new NotificationCommand.UpdateNotificationPreferenceCommand(
-                        USER, NotificationCategory.ROOM, false))
-                .expectEventsMatching(JoutioAxonMatchers.singlePayloadMatching(
-                        NotificationPreferenceUpdatedEvent.class,
-                        e -> !((NotificationPreferenceUpdatedEvent) e).enabled()
-                                && ((NotificationPreferenceUpdatedEvent) e).category()
-                                == NotificationCategory.ROOM));
+    private static NotificationPreferenceEvent.NotificationCategoryDisabledEvent roomDisabled() {
+        return new NotificationPreferenceEvent.NotificationCategoryDisabledEvent(PLAYER, NotificationCategory.ROOM, AT);
     }
 
     @Test
-    void update_onExistingAggregate_appliesEvent() {
-        fixture.given(new NotificationPreferenceUpdatedEvent(
-                        USER, NotificationCategory.ROOM, false, java.time.Instant.now()))
-                .when(new NotificationCommand.UpdateNotificationPreferenceCommand(
-                        USER, NotificationCategory.ROOM, true))
-                .expectEventsMatching(JoutioAxonMatchers.hasPayloadMatching(
-                        NotificationPreferenceUpdatedEvent.class,
-                        e -> ((NotificationPreferenceUpdatedEvent) e).enabled()));
+    void disable_firstTime_createsThePreferences() {
+        fixture.givenNoPriorActivity()
+                .when(NotificationPreferenceCommand.DisableNotificationCategoryCommand.of(
+                        PLAYER,
+                        NotificationCategory.ROOM,
+                        AT))
+                .expectEvents(roomDisabled());
+    }
+
+    @Test
+    void disable_alreadyDisabled_emitsNothing() {
+        fixture.given(roomDisabled())
+                .when(NotificationPreferenceCommand.DisableNotificationCategoryCommand.of(
+                        PLAYER,
+                        NotificationCategory.ROOM,
+                        AT))
+                .expectNoEvents();
+    }
+
+    @Test
+    void disable_account_isRefused() {
+        fixture.givenNoPriorActivity()
+                .when(NotificationPreferenceCommand.DisableNotificationCategoryCommand.of(
+                        PLAYER,
+                        NotificationCategory.ACCOUNT,
+                        AT))
+                .expectException(NotificationProblems.MandatoryCategoryProblem.class);
+    }
+
+    @Test
+    void enable_disabledCategory() {
+        fixture.given(roomDisabled())
+                .when(NotificationPreferenceCommand.EnableNotificationCategoryCommand.of(
+                        PLAYER,
+                        NotificationCategory.ROOM,
+                        AT))
+                .expectEvents(new NotificationPreferenceEvent.NotificationCategoryEnabledEvent(
+                        PLAYER,
+                        NotificationCategory.ROOM,
+                        AT));
+    }
+
+    @Test
+    void enable_neverDisabled_emitsNothing() {
+        fixture.givenNoPriorActivity()
+                .when(NotificationPreferenceCommand.EnableNotificationCategoryCommand.of(
+                        PLAYER,
+                        NotificationCategory.FOLLOW,
+                        AT))
+                .expectNoEvents();
     }
 }

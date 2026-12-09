@@ -1,10 +1,14 @@
 package com.joutio.notification.application.projection;
 
+import com.joutio.notification.domain.identifier.PlayerIdentifier;
+import com.joutio.notification.domain.model.ActorPseudonym;
 import com.joutio.notification.domain.port.out.ActorPseudonymPort;
 import com.joutio.player.domain.event.PlayerProfileEvent;
 import org.axonframework.config.ProcessingGroup;
 import org.axonframework.eventhandling.EventHandler;
+import org.axonframework.eventhandling.ResetHandler;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
 
 /** Copie locale des pseudonymes (player), lue par l'ingestion pour nommer l'acteur du push. */
 @Component
@@ -17,9 +21,25 @@ public class ActorPseudonymProjection {
         this.pseudonyms = pseudonyms;
     }
 
-    /** Chaque événement du profil porte le pseudonyme courant : écriture idempotente. */
     @EventHandler
-    public void on(PlayerProfileEvent event) {
-        pseudonyms.save(event.userId(), event.profile().pseudonym());
+    @Transactional
+    public void on(PlayerProfileEvent.PlayerProfileCreatedEvent event) {
+        pseudonyms.save(
+                new PlayerIdentifier(event.playerId().value()),
+                new ActorPseudonym(event.pseudonym().value()));
+    }
+
+    @EventHandler
+    @Transactional
+    public void on(PlayerProfileEvent.PlayerPseudonymUpdatedEvent event) {
+        pseudonyms.save(
+                new PlayerIdentifier(event.playerId().value()),
+                new ActorPseudonym(event.pseudonym().value()));
+    }
+
+    @ResetHandler
+    @Transactional
+    public void reset() {
+        pseudonyms.deleteAll();
     }
 }

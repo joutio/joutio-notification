@@ -1,13 +1,21 @@
 package com.joutio.notification.domain.port.out;
 
-import com.joutio.notification.domain.model.NotificationInbox;
+import com.joutio.notification.domain.identifier.PlayerIdentifier;
+import com.joutio.notification.domain.query.NotificationInbox;
+import org.jmolecules.architecture.hexagonal.SecondaryPort;
 
 import java.util.Optional;
 
-/** Port sortant - read model des boîtes ({@code notification_inbox}). */
+/** Read model des boîtes ({@code notification_inbox}). */
+@SecondaryPort
 public interface NotificationInboxRepositoryPort {
 
     void save(NotificationInbox inbox);
 
-    Optional<NotificationInbox> find(String userId);
+    Optional<NotificationInbox> find(PlayerIdentifier recipientId);
+
+    void delete(PlayerIdentifier recipientId);
+
+    /** Remise à zéro de la projection. */
+    void deleteAll();
 }

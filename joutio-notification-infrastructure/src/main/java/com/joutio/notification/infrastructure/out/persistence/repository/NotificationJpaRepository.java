@@ -1,24 +1,25 @@
 package com.joutio.notification.infrastructure.out.persistence.repository;
 
-import com.joutio.notification.domain.model.NotificationType;
-import com.joutio.notification.infrastructure.out.persistence.entity.NotificationEntity;
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.Pageable;
+import com.joutio.notification.infrastructure.out.persistence.entity.NotificationJpaEntity;
 import org.springframework.data.jpa.repository.JpaRepository;
-import org.springframework.stereotype.Repository;
+import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 
 import java.util.List;
 
-@Repository
-public interface NotificationJpaRepository extends JpaRepository<NotificationEntity, String> {
+public interface NotificationJpaRepository
+        extends JpaRepository<NotificationJpaEntity, String>, JpaSpecificationExecutor<NotificationJpaEntity> {
 
-    Page<NotificationEntity> findByUserIdOrderByCreatedAtDesc(String userId, Pageable pageable);
+    List<NotificationJpaEntity> findBySourceIdAndType(String sourceId, String type);
 
-    Page<NotificationEntity> findByUserIdAndReadAtIsNullOrderByCreatedAtDesc(String userId, Pageable pageable);
+    List<NotificationJpaEntity> findByRecipientId(String recipientId);
 
-    List<NotificationEntity> findByUserIdAndReadAtIsNull(String userId);
+    List<NotificationJpaEntity> findByRecipientIdAndUnreadTrue(String recipientId);
 
-    List<NotificationEntity> findByUserId(String userId);
+    List<NotificationJpaEntity> findByActorId(String actorId);
 
-    List<NotificationEntity> findBySourceIdAndType(String sourceId, NotificationType type);
+    long countByRecipientIdAndUnreadTrue(String recipientId);
+
+    void deleteByRecipientId(String recipientId);
+
+    void deleteByActorId(String actorId);
 }

@@ -2,310 +2,367 @@ package com.joutio.notification.application.handler.event;
 
 import com.joutio.identity.domain.event.UserEvent;
 import com.joutio.matchmaking.domain.event.RoomEvent;
+import com.joutio.matchmaking.domain.identifier.RoomIdentifier;
 import com.joutio.matchmaking.domain.model.RoomReminderStage;
 import com.joutio.notification.domain.command.NotificationCommand;
-import com.joutio.notification.domain.model.Notification;
+import com.joutio.notification.domain.identifier.GameIdentifier;
+import com.joutio.notification.domain.identifier.NotificationIdentifier;
+import com.joutio.notification.domain.identifier.NotificationSourceIdentifier;
+import com.joutio.notification.domain.identifier.PlayerIdentifier;
+import com.joutio.notification.domain.identifier.TopicIdentifier;
+import com.joutio.notification.domain.model.ActorPseudonym;
+import com.joutio.notification.domain.model.ActorSnapshot;
 import com.joutio.notification.domain.model.NotificationCategory;
-import com.joutio.notification.domain.model.NotificationPreference;
 import com.joutio.notification.domain.model.NotificationType;
+import com.joutio.notification.domain.model.TopicUnpublishReason;
 import com.joutio.notification.domain.port.out.ActorPseudonymPort;
 import com.joutio.notification.domain.port.out.NotificationEventStorePort;
-import com.joutio.notification.domain.port.out.NotificationPreferenceRepositoryPort;
+import com.joutio.notification.domain.port.out.NotificationPreferencesRepositoryPort;
 import com.joutio.notification.domain.port.out.NotificationRepositoryPort;
-import com.joutio.player.domain.command.PlayerFollowCommand;
+import com.joutio.notification.domain.query.Notification;
+import com.joutio.notification.domain.query.NotificationPreferences;
 import com.joutio.player.domain.event.PlayerFollowEvent;
 import com.joutio.theme.domain.event.QuestionReportEvent;
-import com.joutio.theme.domain.event.TopicEvent.TopicUnpublishedAfterAccountDeletionEvent;
+import com.joutio.theme.domain.event.TopicEvent;
 import org.axonframework.commandhandling.gateway.CommandGateway;
 import org.axonframework.config.ProcessingGroup;
 import org.axonframework.eventhandling.EventHandler;
-import org.axonframework.modelling.command.AggregateStreamCreationException;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
-import java.nio.charset.StandardCharsets;
 import java.time.Instant;
-import java.util.UUID;
 
 /**
- * Ingestion des événements de domaine (Kafka) → notifications personnelles.
+ * Les faits des autres contextes deviennent des notifications. L'identifiant est tiré du type, de la source et du
+ * destinataire : une relecture ne crée rien deux fois (garde du read model, puis de l'event store pour une
+ * notification déjà supprimée). Une catégorie coupée ne crée rien, sauf pour une notification obligatoire.
  * <p>
- * L'identifiant de notification est déterministe (type + source + destinataire) : la relecture
- * at-least-once est idempotente (contrainte unique en base).
- * <p>
- * Salles : seuls l'invitation d'un défi (envoi, relance, acceptation, refus, fin) et l'appel d'un joueur absent
- * (« wizz ») passent par l'inbox, avec {@code sourceId = roomId}. La présence, l'avancement de la préparation et
- * l'échec sont poussés en temps réel par le BFF ; {@code ROOM_COMPLETED} rattache le {@code gameId} à la notification
- * d'acceptation (deep link arène, la salle étant purgée après rétention).
+ * Salles ({@code sourceId = roomId}) : seuls l'invitation d'un défi et l'appel d'un joueur absent (« wizz ») vont dans
+ * la boîte ; expirer, supprimer et rattacher la partie passent par une commande par notification trouvée.
  */
 @Component
 @ProcessingGroup("notification-ingestion")
 public class NotificationIngestionHandler {
 
-    private static final Logger logger = LoggerFactory.getLogger(NotificationIngestionHandler.class);
-
-    private final CommandGateway commandGateway;
-    private final NotificationRepositoryPort notificationRepository;
-    private final NotificationPreferenceRepositoryPort preferenceRepository;
+    private final CommandGateway commands;
+    private final NotificationRepositoryPort notifications;
+    private final NotificationPreferencesRepositoryPort preferences;
     private final NotificationEventStorePort eventStore;
     private final ActorPseudonymPort pseudonyms;
 
-    public NotificationIngestionHandler(CommandGateway commandGateway,
-                                        NotificationRepositoryPort notificationRepository,
-                                        NotificationPreferenceRepositoryPort preferenceRepository,
+    public NotificationIngestionHandler(CommandGateway commands,
+                                        NotificationRepositoryPort notifications,
+                                        NotificationPreferencesRepositoryPort preferences,
                                         NotificationEventStorePort eventStore,
                                         ActorPseudonymPort pseudonyms) {
-        this.commandGateway = commandGateway;
-        this.notificationRepository = notificationRepository;
-        this.preferenceRepository = preferenceRepository;
+        this.commands = commands;
+        this.notifications = notifications;
+        this.preferences = preferences;
         this.eventStore = eventStore;
         this.pseudonyms = pseudonyms;
     }
 
-    // ============================== Follows ==============================
+    // ============================== Joueurs ==============================
 
     @EventHandler
     public void on(PlayerFollowEvent.PlayerFollowedEvent event) {
-        createIfAllowed(event.followedId(), NotificationType.FOLLOW, event.followerId(),
-                PlayerFollowCommand.followId(event.followerId(), event.followedId()), null, null, null);
+        PlayerIdentifier follower = player(event.followerId().value());
+        NotificationSourceIdentifier source = new NotificationSourceIdentifier(follower.value());
+        PlayerIdentifier followed = player(event.followedId().value());
+        create(NotificationIdentifier.of(NotificationType.FOLLOW, source, followed),
+                followed,
+                NotificationType.FOLLOW,
+                follower,
+                source,
+                null,
+                null,
+                null,
+                null,
+                event.followedAt());
     }
 
     // ============================== Compte ==============================
 
-    /**
-     * Suspension d'un compte : information obligatoire, indépendante des préférences.
-     * La notification est conservée dans l'inbox pour être lue après réactivation.
-     */
+    /** Suspension : information obligatoire, gardée pour être lue après la réactivation. */
     @EventHandler
     public void on(UserEvent.UserSuspendedEvent event) {
-        createIfAllowed(event.userId(), NotificationType.ACCOUNT_SUSPENDED,
-                null, event.suspensionId(), null, null, null);
+        PlayerIdentifier recipient = player(event.userId().value());
+        NotificationSourceIdentifier source = new NotificationSourceIdentifier(event.suspensionId().value());
+        create(NotificationIdentifier.of(NotificationType.ACCOUNT_SUSPENDED, source, recipient),
+                recipient,
+                NotificationType.ACCOUNT_SUSPENDED,
+                null,
+                source,
+                null,
+                null,
+                null,
+                null,
+                event.suspendedAt());
     }
 
-    // ========================= Signalements de questions =========================
+    // ============================== Sujets ==============================
 
-    /**
-     * Un joueur a signalé une question d'un sujet du destinataire. Une notification par
-     * signalement ({@code sourceId = reportId}) : après réactivation, un nouveau signalement
-     * produit bien une nouvelle alerte. <b>Anonyme</b> : aucun {@code actorId}, le signalant n'est
-     * jamais révélé à l'équipe du sujet.
-     */
+    /** Signalement d'une question : le créateur du sujet est prévenu, sans jamais connaître le signalant. */
     @EventHandler
     public void on(QuestionReportEvent.QuestionReportedEvent event) {
-        if (event.topicCreatorId() == null) {
-            return;
-        }
-        createIfAllowed(event.topicCreatorId(), NotificationType.QUESTION_REPORTED,
-                null, event.reportId(), event.topicId(), null, null);
+        PlayerIdentifier creator = player(event.topicCreatorId().value());
+        NotificationSourceIdentifier source = new NotificationSourceIdentifier(event.reportId().value());
+        create(NotificationIdentifier.of(NotificationType.QUESTION_REPORTED, source, creator),
+                creator,
+                NotificationType.QUESTION_REPORTED,
+                null,
+                source,
+                new TopicIdentifier(event.topicId().value()),
+                null,
+                null,
+                null,
+                event.reportedAt());
     }
-
-    /** Un sujet publié est repassé en DRAFT après suppression d'un compte. */
-    @EventHandler
-    public void on(TopicUnpublishedAfterAccountDeletionEvent event) {
-        createIfAllowed(event.ownerId(), NotificationType.TOPIC_DRAFTED,
-                null, event.topicId(), event.topicId(), null, null);
-    }
-
-    // ======================== Salles et défis (sourceId = roomId) ========================
 
     /**
-     * Défi ou revanche envoyé : la salle naît {@code INVITED} et l'invité reçoit l'invitation. {@code gameId} porte la
-     * partie d'origine d'une revanche (catégorie {@code REMATCH}).
+     * Sujet repassé en brouillon sans que son créateur l'ait décidé (trop peu de questions, compte d'un membre
+     * supprimé) : une notification par dépublication.
      */
     @EventHandler
-    public void on(RoomEvent.RoomCreatedEvent event) {
-        if (!event.origin().requiresAcceptance()) {
+    public void on(TopicEvent.TopicUnpublishedEvent event) {
+        TopicUnpublishReason reason = switch (event.reason()) {
+            case AUTHOR_REQUEST -> null;
+            case NOT_ENOUGH_QUESTIONS -> TopicUnpublishReason.NOT_ENOUGH_QUESTIONS;
+            case ACCOUNT_DELETION -> TopicUnpublishReason.ACCOUNT_DELETION;
+        };
+        if (reason == null || event.unpublishedBy().equals(event.creatorId())) {
             return;
         }
-        createIfAllowed(event.opponentId(), NotificationType.CHALLENGE_RECEIVED, event.initiatorId(),
-                event.roomId(), event.topicId(), event.sourceGameId(), event.expiresAt());
+        PlayerIdentifier creator = player(event.creatorId().value());
+        TopicIdentifier topic = new TopicIdentifier(event.topicId().value());
+        NotificationSourceIdentifier source = new NotificationSourceIdentifier(topic.value());
+        create(NotificationIdentifier.of(NotificationType.TOPIC_UNPUBLISHED, source, creator, event.unpublishedAt()),
+                creator,
+                NotificationType.TOPIC_UNPUBLISHED,
+                null,
+                source,
+                topic,
+                null,
+                reason,
+                null,
+                event.unpublishedAt());
+    }
+
+    // ======================== Salles (sourceId = roomId) ========================
+
+    /** Défi ou revanche envoyé : l'invité reçoit l'invitation ({@code gameId} : partie d'origine d'une revanche). */
+    @EventHandler
+    public void on(RoomEvent.RoomCreatedEvent event) {
+        if (!event.origin().requiresAcceptance() || event.inviteeId() == null) {
+            return;
+        }
+        PlayerIdentifier invitee = player(event.inviteeId().value());
+        NotificationSourceIdentifier source = room(event.roomId());
+        create(NotificationIdentifier.of(NotificationType.CHALLENGE_RECEIVED, source, invitee),
+                invitee,
+                NotificationType.CHALLENGE_RECEIVED,
+                player(event.initiatorId().value()),
+                source,
+                new TopicIdentifier(event.topicId().value()),
+                game(event.sourceGameId()),
+                null,
+                event.expiresAt(),
+                event.createdAt());
     }
 
     /**
-     * Relance, une entrée unique par salle et par étape : la précédente est supprimée (push
-     * {@code NOTIFICATION_DELETED}) puis recréée non lue, en tête (nouveau toast, nouveau push). L'identifiant
-     * déterministe inclut l'horodatage de la relance pour que la relecture Kafka reste reproductible.
-     * <ul>
-     *   <li>invitation : l'invité reçoit une nouvelle {@code CHALLENGE_RECEIVED} ;</li>
-     *   <li>présence : l'absent reçoit un {@code WIZZ}.</li>
-     * </ul>
+     * Relance : l'entrée précédente de la salle est supprimée et une nouvelle est créée non lue (nouveau push).
+     * L'invité reçoit une nouvelle invitation, l'absent un {@code WIZZ}.
      */
     @EventHandler
     public void on(RoomEvent.RoomRemindedEvent event) {
-        boolean invitation = event.stage() == RoomReminderStage.INVITATION;
-        NotificationType type = invitation ? NotificationType.CHALLENGE_RECEIVED : NotificationType.WIZZ;
-        deleteAll(event.roomId(), type);
-        createIfAllowed(event.targetId(), type, event.playerId(), event.roomId(),
-                invitation ? event.topicId() : null,
-                invitation ? event.sourceGameId() : null,
-                invitation ? event.expiresAt() : null,
-                deterministicId(type, event.roomId() + "@" + event.remindedAt().toEpochMilli(), event.targetId()));
+        NotificationSourceIdentifier source = room(event.roomId());
+        PlayerIdentifier target = player(event.targetId().value());
+        PlayerIdentifier caller = player(event.playerId().value());
+        NotificationType type = NotificationType.WIZZ;
+        TopicIdentifier topic = null;
+        GameIdentifier sourceGame = null;
+        Instant expiresAt = null;
+        if (event.stage() == RoomReminderStage.INVITATION) {
+            type = NotificationType.CHALLENGE_RECEIVED;
+            topic = new TopicIdentifier(event.topicId().value());
+            sourceGame = game(event.sourceGameId());
+            expiresAt = event.expiresAt();
+        }
+        delete(source, type, event.remindedAt());
+        create(NotificationIdentifier.of(type, source, target, event.remindedAt()),
+                target,
+                type,
+                caller,
+                source,
+                topic,
+                sourceGame,
+                null,
+                expiresAt,
+                event.remindedAt());
     }
 
     /** Défi accepté : l'invitation n'est plus actionnable, le lanceur est prévenu. */
     @EventHandler
     public void on(RoomEvent.RoomAcceptedEvent event) {
-        expire(event.roomId(), NotificationType.CHALLENGE_RECEIVED, event.acceptedAt());
-        createIfAllowed(event.initiatorId(), NotificationType.ROOM_ACCEPTED, event.opponentId(),
-                event.roomId(), event.topicId(), null, null);
+        NotificationSourceIdentifier source = room(event.roomId());
+        PlayerIdentifier initiator = player(event.initiatorId().value());
+        expire(source, NotificationType.CHALLENGE_RECEIVED, event.acceptedAt());
+        create(NotificationIdentifier.of(NotificationType.ROOM_ACCEPTED, source, initiator),
+                initiator,
+                NotificationType.ROOM_ACCEPTED,
+                player(event.inviteeId().value()),
+                source,
+                new TopicIdentifier(event.topicId().value()),
+                null,
+                null,
+                null,
+                event.acceptedAt());
     }
 
     @EventHandler
     public void on(RoomEvent.RoomDeclinedEvent event) {
-        expire(event.roomId(), NotificationType.CHALLENGE_RECEIVED, event.declinedAt());
-        createIfAllowed(event.initiatorId(), NotificationType.CHALLENGE_DECLINED, event.opponentId(),
-                event.roomId(), null, null, null);
+        NotificationSourceIdentifier source = room(event.roomId());
+        PlayerIdentifier initiator = player(event.initiatorId().value());
+        expire(source, NotificationType.CHALLENGE_RECEIVED, event.declinedAt());
+        create(NotificationIdentifier.of(NotificationType.CHALLENGE_DECLINED, source, initiator),
+                initiator,
+                NotificationType.CHALLENGE_DECLINED,
+                player(event.inviteeId().value()),
+                source,
+                null,
+                null,
+                null,
+                null,
+                event.declinedAt());
     }
 
-    /** Le joueur visé par une relance vient d'apparaître : la relance est honorée (trace expirée). */
+    /** Le joueur appelé est arrivé : sa relance est honorée. */
     @EventHandler
     public void on(RoomEvent.RoomEnteredEvent event) {
-        notificationRepository.findBySourceIdAndType(event.roomId(), NotificationType.WIZZ).stream()
-                .filter(wizz -> wizz.userId().equals(event.playerId()))
-                .forEach(wizz -> commandGateway.send(
-                        new NotificationCommand.ExpireNotificationCommand(wizz.notificationId(), event.enteredAt())));
+        PlayerIdentifier entered = player(event.playerId().value());
+        for (Notification wizz : notifications.findBySource(room(event.roomId()), NotificationType.WIZZ)) {
+            if (wizz.recipientId().equals(entered)) {
+                commands.send(new NotificationCommand.ExpireNotificationCommand(
+                        wizz.notificationId(),
+                        event.enteredAt()));
+            }
+        }
     }
 
+    /** La partie est créée : les acceptations y mènent, même après la purge de la salle. */
     @EventHandler
     public void on(RoomEvent.RoomCompletedEvent event) {
-        // Deep link : les notifications d'acceptation pointent vers la partie créée — l'inbox
-        // peut rejoindre l'arène même après la purge de la salle (rétention 2 min).
-        notificationRepository.findBySourceIdAndType(event.roomId(), NotificationType.ROOM_ACCEPTED)
-                .forEach(accepted -> commandGateway.send(new NotificationCommand.AttachNotificationGameCommand(
-                        accepted.notificationId(), event.gameId())));
-        expire(event.roomId(), NotificationType.WIZZ, event.completedAt());
+        NotificationSourceIdentifier source = room(event.roomId());
+        GameIdentifier game = new GameIdentifier(event.gameId().value());
+        for (Notification accepted : notifications.findBySource(source, NotificationType.ROOM_ACCEPTED)) {
+            commands.send(new NotificationCommand.AttachNotificationGameCommand(accepted.notificationId(), game));
+        }
+        expire(source, NotificationType.WIZZ, event.completedAt());
     }
 
-    /**
-     * Salle annulée (bouton ou blocage) : l'invitation est <b>supprimée</b> pour que le client ferme la modale et
-     * retire la carte en temps réel (push {@code NOTIFICATION_DELETED}) ; la relance en attente expire.
-     */
+    /** Salle annulée : l'invitation est supprimée (le client ferme sa modale), la relance expire. */
     @EventHandler
     public void on(RoomEvent.RoomCancelledEvent event) {
-        deleteAll(event.roomId(), NotificationType.CHALLENGE_RECEIVED);
-        expire(event.roomId(), NotificationType.WIZZ, event.cancelledAt());
+        NotificationSourceIdentifier source = room(event.roomId());
+        delete(source, NotificationType.CHALLENGE_RECEIVED, event.cancelledAt());
+        expire(source, NotificationType.WIZZ, event.cancelledAt());
     }
 
-    /** Invitation sans réponse ou salle jamais lancée : rien n'est plus actionnable. */
     @EventHandler
     public void on(RoomEvent.RoomExpiredEvent event) {
-        expireActionable(event.roomId(), event.expiredAt());
+        expireActionable(room(event.roomId()), event.expiredAt());
     }
 
-    /** Échec de préparation : la relance en attente n'est plus actionnable. */
     @EventHandler
     public void on(RoomEvent.RoomFailedEvent event) {
-        expire(event.roomId(), NotificationType.WIZZ, event.failedAt());
+        expire(room(event.roomId()), NotificationType.WIZZ, event.failedAt());
     }
 
     /** Filet : la purge suit normalement un état terminal déjà traité. */
     @EventHandler
     public void on(RoomEvent.RoomPurgedEvent event) {
-        expireActionable(event.roomId(), event.purgedAt());
-    }
-
-    private void expireActionable(String roomId, Instant at) {
-        expire(roomId, NotificationType.CHALLENGE_RECEIVED, at);
-        expire(roomId, NotificationType.WIZZ, at);
-    }
-
-    /** Expire les entrées d'une source (commande par notification, sans effet si elle avait déjà expiré). */
-    private void expire(String sourceId, NotificationType type, Instant at) {
-        for (Notification notification : notificationRepository.findBySourceIdAndType(sourceId, type)) {
-            commandGateway.send(new NotificationCommand.ExpireNotificationCommand(notification.notificationId(), at));
-        }
+        expireActionable(room(event.roomId()), event.purgedAt());
     }
 
     // =====================================================================
 
-    /** Supprime les entrées d'une source (relance remplacée, invitation annulée). */
-    private void deleteAll(String sourceId, NotificationType type) {
-        for (Notification previous : notificationRepository.findBySourceIdAndType(sourceId, type)) {
-            try {
-                commandGateway.sendAndWait(new NotificationCommand.DeleteNotificationCommand(
-                        previous.notificationId(), previous.userId()));
-            } catch (RuntimeException error) {
-                // Déjà supprimée (course avec l'utilisateur) : plus rien à faire.
-                logger.debug("Notification {} déjà absente à la suppression: {}",
-                        previous.notificationId(), error.toString());
-            }
+    private void expireActionable(NotificationSourceIdentifier source, Instant at) {
+        expire(source, NotificationType.CHALLENGE_RECEIVED, at);
+        expire(source, NotificationType.WIZZ, at);
+    }
+
+    private void expire(NotificationSourceIdentifier source, NotificationType type, Instant at) {
+        for (Notification notification : notifications.findBySource(source, type)) {
+            commands.send(new NotificationCommand.ExpireNotificationCommand(notification.notificationId(), at));
         }
     }
 
-    private void createIfAllowed(String userId,
-                                 NotificationType type,
-                                 String actorId,
-                                 String sourceId,
-                                 String topicId,
-                                 String gameId,
-                                 Instant expiresAt) {
-        createIfAllowed(userId, type, actorId, sourceId, topicId, gameId, expiresAt,
-                deterministicId(type, sourceId, userId));
+    private void delete(NotificationSourceIdentifier source, NotificationType type, Instant at) {
+        for (Notification notification : notifications.findBySource(source, type)) {
+            commands.send(new NotificationCommand.DeleteNotificationCommand(
+                    notification.notificationId(),
+                    notification.recipientId(),
+                    at));
+        }
     }
 
-    private void createIfAllowed(String userId,
-                                 NotificationType type,
-                                 String actorId,
-                                 String sourceId,
-                                 String topicId,
-                                 String gameId,
-                                 Instant expiresAt,
-                                 String notificationId) {
-        if (userId == null || sourceId == null) {
+    private void create(NotificationIdentifier notificationId,
+                        PlayerIdentifier recipientId,
+                        NotificationType type,
+                        @Nullable PlayerIdentifier actorId,
+                        NotificationSourceIdentifier sourceId,
+                        @Nullable TopicIdentifier topicId,
+                        @Nullable GameIdentifier gameId,
+                        @Nullable TopicUnpublishReason topicUnpublishReason,
+                        @Nullable Instant expiresAt,
+                        Instant createdAt) {
+        if (!type.mandatory() && !enabled(recipientId, type.category(gameId))) {
             return;
         }
-        // Les informations de compte (suspension) et la perte de publication d'un sujet sont
-        // obligatoires : elles ignorent les préférences.
-        if (type != NotificationType.ACCOUNT_SUSPENDED
-                && type != NotificationType.TOPIC_DRAFTED
-                && !isEnabled(userId, type.category(gameId))) {
-            logger.debug("Notification {} ignorée (préférence {} désactivée) pour {}",
-                    type, type.category(gameId), userId);
+        // Après une suppression, la ligne n'existe plus : l'event store reste la garde durable.
+        if (notifications.exists(notificationId) || eventStore.exists(notificationId)) {
             return;
         }
-        // Le read model seul ne suffit pas : après une suppression (hard delete), une relecture
-        // at-least-once (replay Kafka) ne voit plus la ligne et retenterait de créer un agrégat
-        // existant → poison pill. L'event store est la garde d'idempotence durable.
-        if (notificationRepository.existsById(notificationId) || aggregateExists(notificationId)) {
-            return;
-        }
-        try {
-            String actorPseudonym = actorId == null ? null : pseudonyms.find(actorId).orElse(null);
-            commandGateway.send(new NotificationCommand.CreateNotificationCommand(
-                    notificationId, userId, type, actorId, actorPseudonym, sourceId, topicId, gameId, expiresAt));
-        } catch (RuntimeException error) {
-            if (isAggregateAlreadyCreated(error)) {
-                logger.warn("Notification {} déjà créée (agrégat existant) — relecture ignorée",
-                        notificationId);
-                return;
-            }
-            throw error;
-        }
+        commands.send(new NotificationCommand.CreateNotificationCommand(
+                notificationId,
+                recipientId,
+                type,
+                actor(actorId),
+                sourceId,
+                topicId,
+                gameId,
+                topicUnpublishReason,
+                expiresAt,
+                createdAt));
     }
 
-    private boolean aggregateExists(String notificationId) {
-        return eventStore.exists(notificationId);
-    }
-
-    private static boolean isAggregateAlreadyCreated(Throwable error) {
-        for (Throwable current = error; current != null; current = current.getCause()) {
-            if (current instanceof AggregateStreamCreationException) {
-                return true;
-            }
+    private @Nullable ActorSnapshot actor(@Nullable PlayerIdentifier actorId) {
+        if (actorId == null) {
+            return null;
         }
-        return false;
+        ActorPseudonym pseudonym = pseudonyms.find(actorId).orElse(null);
+        return new ActorSnapshot(actorId, pseudonym);
     }
 
-    private boolean isEnabled(String userId, NotificationCategory category) {
-        return preferenceRepository.find(userId, category)
-                .map(NotificationPreference::enabled)
+    private boolean enabled(PlayerIdentifier playerId, NotificationCategory category) {
+        return preferences.find(playerId)
+                .map(found -> found.enabled(category))
                 .orElse(true);
     }
 
-    private static String deterministicId(NotificationType type, String sourceId, String userId) {
-        return UUID.nameUUIDFromBytes(
-                        (type + ":" + sourceId + ":" + userId).getBytes(StandardCharsets.UTF_8))
-                .toString();
+    private static PlayerIdentifier player(String value) {
+        return new PlayerIdentifier(value);
+    }
+
+    private static NotificationSourceIdentifier room(RoomIdentifier roomId) {
+        return new NotificationSourceIdentifier(roomId.value());
+    }
+
+    private static @Nullable GameIdentifier game(com.joutio.matchmaking.domain.identifier.@Nullable GameIdentifier gameId) {
+        if (gameId == null) {
+            return null;
+        }
+        return new GameIdentifier(gameId.value());
     }
 }

@@ -1,10 +1,14 @@
 package com.joutio.notification.domain.aggregate;
 
-import com.joutio.axon.test.JoutioAxonMatchers;
 import com.joutio.notification.domain.command.NotificationCommand;
 import com.joutio.notification.domain.event.NotificationEvent;
-import com.joutio.notification.domain.exception.NotificationExceptions;
-import com.joutio.notification.domain.model.Notification;
+import com.joutio.notification.domain.exception.NotificationProblems;
+import com.joutio.notification.domain.identifier.GameIdentifier;
+import com.joutio.notification.domain.identifier.NotificationIdentifier;
+import com.joutio.notification.domain.identifier.NotificationSourceIdentifier;
+import com.joutio.notification.domain.identifier.PlayerIdentifier;
+import com.joutio.notification.domain.model.ActorPseudonym;
+import com.joutio.notification.domain.model.ActorSnapshot;
 import com.joutio.notification.domain.model.NotificationType;
 import org.axonframework.test.aggregate.AggregateTestFixture;
 import org.junit.jupiter.api.Test;
@@ -13,177 +17,148 @@ import java.time.Instant;
 
 class NotificationAggregateTest {
 
-    private static final String NOTIFICATION_ID = "notif-1";
-    private static final String USER = "user-1";
+    private static final PlayerIdentifier RECIPIENT = new PlayerIdentifier("recipient");
+    private static final PlayerIdentifier STRANGER = new PlayerIdentifier("stranger");
+    private static final ActorSnapshot ACTOR =
+            new ActorSnapshot(new PlayerIdentifier("actor"), new ActorPseudonym("Alice"));
+    private static final NotificationSourceIdentifier ROOM = new NotificationSourceIdentifier("room-1");
+    private static final NotificationIdentifier ID =
+            NotificationIdentifier.of(NotificationType.CHALLENGE_RECEIVED, ROOM, RECIPIENT);
+    private static final GameIdentifier GAME = new GameIdentifier("game-1");
     private static final Instant CREATED_AT = Instant.parse("2026-12-03T10:00:00Z");
     private static final Instant EXPIRES_AT = Instant.parse("2026-12-03T10:45:00Z");
+    private static final Instant LATER = Instant.parse("2026-12-03T10:10:00Z");
 
     private final AggregateTestFixture<NotificationAggregate> fixture =
             new AggregateTestFixture<>(NotificationAggregate.class);
 
+    private static NotificationEvent.NotificationCreatedEvent created() {
+        return new NotificationEvent.NotificationCreatedEvent(
+                ID,
+                RECIPIENT,
+                NotificationType.CHALLENGE_RECEIVED,
+                ACTOR,
+                ROOM,
+                null,
+                null,
+                null,
+                EXPIRES_AT,
+                CREATED_AT);
+    }
+
     @Test
-    void create_appliesCreatedEvent_withTheWholeNotificationAtVersionZero() {
+    void create_emitsTheFact() {
         fixture.givenNoPriorActivity()
                 .when(new NotificationCommand.CreateNotificationCommand(
-                        NOTIFICATION_ID, USER, NotificationType.FOLLOW, "follower-1",
-                        "Bob", "follow-1", null, null, null))
-                .expectEventsMatching(JoutioAxonMatchers.singlePayloadMatching(
-                        NotificationEvent.NotificationCreatedEvent.class,
-                        e -> {
-                            NotificationEvent.NotificationCreatedEvent created =
-                                    (NotificationEvent.NotificationCreatedEvent) e;
-                            Notification notification = created.notification();
-                            return USER.equals(created.userId())
-                                    && created.type() == NotificationType.FOLLOW
-                                    && "Bob".equals(created.actorPseudonym())
-                                    && notification.version() == 0
-                                    && "follower-1".equals(notification.actorId())
-                                    && notification.readAt() == null
-                                    && notification.createdAt().equals(created.createdAt());
-                        }));
+                        ID,
+                        RECIPIENT,
+                        NotificationType.CHALLENGE_RECEIVED,
+                        ACTOR,
+                        ROOM,
+                        null,
+                        null,
+                        null,
+                        EXPIRES_AT,
+                        CREATED_AT))
+                .expectEvents(created());
     }
 
     @Test
-    void create_aReport_keepsNoActor() {
+    void create_anonymousTypeWithActor_isRefused() {
+        NotificationIdentifier reportId = NotificationIdentifier.of(
+                NotificationType.QUESTION_REPORTED,
+                new NotificationSourceIdentifier("report-1"),
+                RECIPIENT);
         fixture.givenNoPriorActivity()
                 .when(new NotificationCommand.CreateNotificationCommand(
-                        NOTIFICATION_ID, USER, NotificationType.QUESTION_REPORTED, "reporter-1",
-                        "Eve", "report-1", "topic-1", null, null))
-                .expectEventsMatching(JoutioAxonMatchers.singlePayloadMatching(
-                        NotificationEvent.NotificationCreatedEvent.class,
-                        e -> {
-                            NotificationEvent.NotificationCreatedEvent created =
-                                    (NotificationEvent.NotificationCreatedEvent) e;
-                            return created.actorId() == null && created.actorPseudonym() == null
-                                    && created.notification().actorId() == null;
-                        }));
+                        reportId,
+                        RECIPIENT,
+                        NotificationType.QUESTION_REPORTED,
+                        ACTOR,
+                        new NotificationSourceIdentifier("report-1"),
+                        null,
+                        null,
+                        null,
+                        null,
+                        CREATED_AT))
+                .expectException(NotificationProblems.AnonymousNotificationActorProblem.class);
     }
 
     @Test
-    void create_withoutRecipient_isRejected() {
-        fixture.givenNoPriorActivity()
-                .when(new NotificationCommand.CreateNotificationCommand(
-                        NOTIFICATION_ID, " ", NotificationType.FOLLOW, "follower-1",
-                        "Bob", "follow-1", null, null, null))
-                .expectException(NotificationExceptions.MissingRecipientProblem.class);
-    }
-
-    @Test
-    void markRead_byOwner_carriesTheReadNotificationAtTheNextVersion() {
+    void markRead_byRecipient_once() {
         fixture.given(created())
-                .when(new NotificationCommand.MarkNotificationReadCommand(NOTIFICATION_ID, USER))
-                .expectEventsMatching(JoutioAxonMatchers.singlePayloadMatching(
-                        NotificationEvent.NotificationReadEvent.class,
-                        e -> {
-                            NotificationEvent.NotificationReadEvent read = (NotificationEvent.NotificationReadEvent) e;
-                            return USER.equals(read.userId())
-                                    && read.notification().equals(notification()
-                                    .readAt(read.readAt()).version(1).build());
-                        }));
+                .when(new NotificationCommand.MarkNotificationReadCommand(ID, RECIPIENT, LATER))
+                .expectEvents(new NotificationEvent.NotificationReadEvent(ID, RECIPIENT, LATER));
     }
 
     @Test
-    void markRead_byOther_isRejected() {
-        fixture.given(created())
-                .when(new NotificationCommand.MarkNotificationReadCommand(NOTIFICATION_ID, "user-2"))
-                .expectException(NotificationExceptions.NotNotificationOwnerProblem.class);
-    }
-
-    @Test
-    void markRead_isIdempotent() {
-        fixture.given(created(), read())
-                .when(new NotificationCommand.MarkNotificationReadCommand(NOTIFICATION_ID, USER))
+    void markRead_alreadyRead_emitsNothing() {
+        fixture.given(created(), new NotificationEvent.NotificationReadEvent(ID, RECIPIENT, LATER))
+                .when(new NotificationCommand.MarkNotificationReadCommand(ID, RECIPIENT, LATER))
                 .expectNoEvents();
     }
 
     @Test
-    void markUnread_afterARead_carriesTheUnreadNotificationAtItsSequence() {
-        fixture.given(created(), read())
-                .when(new NotificationCommand.MarkNotificationUnreadCommand(NOTIFICATION_ID, USER))
-                .expectEventsMatching(JoutioAxonMatchers.singlePayloadMatching(
-                        NotificationEvent.NotificationUnreadEvent.class,
-                        e -> ((NotificationEvent.NotificationUnreadEvent) e).notification()
-                                .equals(notification().version(2).build())));
-    }
-
-    @Test
-    void markUnread_byOther_isRejected() {
-        fixture.given(created(), read())
-                .when(new NotificationCommand.MarkNotificationUnreadCommand(NOTIFICATION_ID, "user-2"))
-                .expectException(NotificationExceptions.NotNotificationOwnerProblem.class);
-    }
-
-    @Test
-    void markUnread_isIdempotent() {
+    void markRead_byAnotherPlayer_isRefused() {
         fixture.given(created())
-                .when(new NotificationCommand.MarkNotificationUnreadCommand(NOTIFICATION_ID, USER))
+                .when(new NotificationCommand.MarkNotificationReadCommand(ID, STRANGER, LATER))
+                .expectException(NotificationProblems.NotNotificationRecipientProblem.class);
+    }
+
+    @Test
+    void markUnread_afterRead() {
+        fixture.given(created(), new NotificationEvent.NotificationReadEvent(ID, RECIPIENT, LATER))
+                .when(new NotificationCommand.MarkNotificationUnreadCommand(ID, RECIPIENT, LATER))
+                .expectEvents(new NotificationEvent.NotificationUnreadEvent(ID, RECIPIENT, LATER));
+    }
+
+    @Test
+    void markUnread_whenUnread_emitsNothing() {
+        fixture.given(created())
+                .when(new NotificationCommand.MarkNotificationUnreadCommand(ID, RECIPIENT, LATER))
                 .expectNoEvents();
     }
 
     @Test
-    void expire_movesTheDeadlineForward_once() {
-        Instant at = EXPIRES_AT.minusSeconds(600);
+    void expire_beforeItsDeadline() {
         fixture.given(created())
-                .when(new NotificationCommand.ExpireNotificationCommand(NOTIFICATION_ID, at))
-                .expectEvents(new NotificationEvent.NotificationExpiredEvent(NOTIFICATION_ID, USER, at,
-                        notification().expiresAt(at).version(1).build()));
-        fixture.given(created(), new NotificationEvent.NotificationExpiredEvent(NOTIFICATION_ID, USER, at,
-                        notification().expiresAt(at).version(1).build()))
-                .when(new NotificationCommand.ExpireNotificationCommand(NOTIFICATION_ID, EXPIRES_AT))
+                .when(new NotificationCommand.ExpireNotificationCommand(ID, LATER))
+                .expectEvents(new NotificationEvent.NotificationExpiredEvent(ID, RECIPIENT, LATER));
+    }
+
+    @Test
+    void expire_alreadyExpiredAtThatDate_emitsNothing() {
+        fixture.given(created(), new NotificationEvent.NotificationExpiredEvent(ID, RECIPIENT, LATER))
+                .when(new NotificationCommand.ExpireNotificationCommand(ID, EXPIRES_AT))
                 .expectNoEvents();
     }
 
     @Test
-    void attachGame_isIdempotent() {
+    void attachGame_once() {
         fixture.given(created())
-                .when(new NotificationCommand.AttachNotificationGameCommand(NOTIFICATION_ID, "game-1"))
-                .expectEvents(new NotificationEvent.NotificationGameAttachedEvent(NOTIFICATION_ID, USER, "game-1",
-                        notification().gameId("game-1").version(1).build()));
-        fixture.given(created(), new NotificationEvent.NotificationGameAttachedEvent(NOTIFICATION_ID, USER, "game-1",
-                        notification().gameId("game-1").version(1).build()))
-                .when(new NotificationCommand.AttachNotificationGameCommand(NOTIFICATION_ID, "game-1"))
+                .when(new NotificationCommand.AttachNotificationGameCommand(ID, GAME))
+                .expectEvents(new NotificationEvent.NotificationGameAttachedEvent(ID, RECIPIENT, GAME));
+    }
+
+    @Test
+    void attachGame_sameGame_emitsNothing() {
+        fixture.given(created(), new NotificationEvent.NotificationGameAttachedEvent(ID, RECIPIENT, GAME))
+                .when(new NotificationCommand.AttachNotificationGameCommand(ID, GAME))
                 .expectNoEvents();
     }
 
     @Test
-    void delete_byOwner_appliesDeletedEventAndMarksAggregateDeleted() {
+    void delete_byRecipient_marksDeleted() {
         fixture.given(created())
-                .when(new NotificationCommand.DeleteNotificationCommand(NOTIFICATION_ID, USER))
-                .expectEventsMatching(JoutioAxonMatchers.singlePayloadMatching(
-                        NotificationEvent.NotificationDeletedEvent.class,
-                        e -> NOTIFICATION_ID.equals(((NotificationEvent.NotificationDeletedEvent) e).notificationId())
-                                && ((NotificationEvent.NotificationDeletedEvent) e).notification() == null))
+                .when(new NotificationCommand.DeleteNotificationCommand(ID, RECIPIENT, LATER))
+                .expectEvents(new NotificationEvent.NotificationDeletedEvent(ID, RECIPIENT, LATER))
                 .expectMarkedDeleted();
     }
 
     @Test
-    void delete_byOther_isRejected() {
+    void delete_byAnotherPlayer_isRefused() {
         fixture.given(created())
-                .when(new NotificationCommand.DeleteNotificationCommand(NOTIFICATION_ID, "user-2"))
-                .expectException(NotificationExceptions.NotNotificationOwnerProblem.class);
-    }
-
-    private static Notification.NotificationBuilder notification() {
-        return Notification.builder()
-                .notificationId(NOTIFICATION_ID)
-                .userId(USER)
-                .type(NotificationType.CHALLENGE_RECEIVED)
-                .actorId("challenger-1")
-                .sourceId("room-1")
-                .topicId("topic-1")
-                .expiresAt(EXPIRES_AT)
-                .createdAt(CREATED_AT);
-    }
-
-    private static NotificationEvent.NotificationCreatedEvent created() {
-        return new NotificationEvent.NotificationCreatedEvent(
-                NOTIFICATION_ID, USER, NotificationType.CHALLENGE_RECEIVED, "challenger-1",
-                "Bob", "room-1", "topic-1", null, EXPIRES_AT, CREATED_AT, notification().build());
-    }
-
-    private static NotificationEvent.NotificationReadEvent read() {
-        Instant readAt = CREATED_AT.plusSeconds(60);
-        return new NotificationEvent.NotificationReadEvent(NOTIFICATION_ID, USER, readAt,
-                notification().readAt(readAt).version(1).build());
+                .when(new NotificationCommand.DeleteNotificationCommand(ID, STRANGER, LATER))
+                .expectException(NotificationProblems.NotNotificationRecipientProblem.class);
     }
 }

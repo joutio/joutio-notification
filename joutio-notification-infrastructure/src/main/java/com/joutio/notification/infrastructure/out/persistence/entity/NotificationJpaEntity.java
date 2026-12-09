@@ -1,42 +1,39 @@
 package com.joutio.notification.infrastructure.out.persistence.entity;
 
-import com.joutio.notification.domain.model.NotificationType;
+import com.joutio.microservice.core.domain.model.search.FieldType;
+import com.joutio.microservice.core.domain.model.search.Searchable;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
-import jakarta.persistence.EnumType;
-import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
-import jakarta.persistence.Index;
 import jakarta.persistence.Table;
 import lombok.Getter;
 import lombok.Setter;
 
 import java.time.Instant;
 
-@Setter
+/** Read model d'une notification ({@code Notification}) ; ligne purgée à la suppression. */
 @Getter
+@Setter
 @Entity
-@Table(name = "notification_entry", indexes = {
-        @Index(name = "idx_notification_user", columnList = "user_id, created_at"),
-        @Index(name = "idx_notification_unread", columnList = "user_id, read_at")
-})
-public class NotificationEntity {
+@Table(name = "notification_entry")
+public class NotificationJpaEntity {
 
     @Id
     @Column(name = "notification_id", nullable = false)
     private String notificationId;
 
-    @Column(name = "user_id", nullable = false)
-    private String userId;
+    @Searchable(type = FieldType.STRING)
+    @Column(name = "recipient_id", nullable = false)
+    private String recipientId;
 
-    @Enumerated(EnumType.STRING)
+    @Searchable(type = FieldType.STRING)
     @Column(name = "type", nullable = false, length = 40)
-    private NotificationType type;
+    private String type;
 
     @Column(name = "actor_id")
     private String actorId;
 
-    @Column(name = "source_id")
+    @Column(name = "source_id", nullable = false)
     private String sourceId;
 
     @Column(name = "topic_id")
@@ -45,12 +42,21 @@ public class NotificationEntity {
     @Column(name = "game_id")
     private String gameId;
 
+    @Column(name = "topic_unpublish_reason", length = 40)
+    private String topicUnpublishReason;
+
     @Column(name = "expires_at")
     private Instant expiresAt;
 
     @Column(name = "read_at")
     private Instant readAt;
 
+    /** Non lue : filtre de la boîte et compteur. */
+    @Searchable(type = FieldType.BOOLEAN)
+    @Column(name = "unread", nullable = false)
+    private boolean unread;
+
+    @Searchable(type = FieldType.DATE)
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 

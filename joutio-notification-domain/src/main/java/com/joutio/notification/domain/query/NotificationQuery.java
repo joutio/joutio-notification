@@ -1,42 +1,32 @@
 package com.joutio.notification.domain.query;
 
-/** Requêtes du domaine notification. */
+import com.joutio.microservice.core.infrastructure.in.api.request.SearchRequest;
+import com.joutio.notification.domain.identifier.NotificationIdentifier;
+import com.joutio.notification.domain.identifier.PlayerIdentifier;
+
+/** Les lectures de notification. */
 public interface NotificationQuery {
 
-    /** Une page de l'inbox ({@link com.joutio.notification.domain.model.NotificationPage}), lue à l'ouverture. */
-    record GetNotificationsQuery(String userId, boolean unreadOnly, int page, int size)
+    /**
+     * Les notifications d'un joueur ({@code SearchResponse<Notification>}), lues à l'ouverture de la boîte ; filtre
+     * {@code unread}, tri {@code createdAt} (le plus récent d'abord par défaut). Le destinataire est imposé.
+     */
+    record SearchNotificationsQuery(PlayerIdentifier recipientId, SearchRequest request) implements NotificationQuery {
+    }
+
+    /**
+     * Une notification ({@link Notification}, {@code null} si elle n'existe pas ou plus, ou n'est pas à ce joueur),
+     * puis chaque {@code NotificationEvent}. Clé de la ressource : {@code <destinataire>:<notification>}.
+     */
+    record GetNotificationQuery(PlayerIdentifier recipientId, NotificationIdentifier notificationId)
             implements NotificationQuery {
     }
 
-    /**
-     * Une notification ({@link com.joutio.notification.domain.model.Notification}, {@code null} si elle n'existe pas
-     * ou plus, ou n'est pas à ce joueur) de clé {@code <userId>:<notificationId>}, puis chaque
-     * {@code NotificationEvent}.
-     */
-    record GetNotificationQuery(String key) implements NotificationQuery {
-
-        public static String key(String userId, String notificationId) {
-            return userId + ":" + notificationId;
-        }
-
-        public String userId() {
-            int separator = key.indexOf(':');
-            return separator < 0 ? key : key.substring(0, separator);
-        }
-
-        public String notificationId() {
-            int separator = key.indexOf(':');
-            return separator < 0 ? "" : key.substring(separator + 1);
-        }
+    /** La boîte ({@link NotificationInbox}, vide à la version -1), puis chaque {@code NotificationInboxUpdatedEvent}. */
+    record GetNotificationInboxQuery(PlayerIdentifier recipientId) implements NotificationQuery {
     }
 
-    /**
-     * La boîte du joueur ({@link com.joutio.notification.domain.model.NotificationInbox}, vide à la version -1 avant
-     * toute notification), puis chaque {@code NotificationInboxEvent}.
-     */
-    record GetNotificationInboxQuery(String userId) implements NotificationQuery {
-    }
-
-    record GetNotificationPreferencesQuery(String userId) implements NotificationQuery {
+    /** Les préférences ({@link NotificationPreferences}), puis chaque {@code NotificationPreferenceEvent}. */
+    record GetNotificationPreferencesQuery(PlayerIdentifier playerId) implements NotificationQuery {
     }
 }

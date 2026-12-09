@@ -1,40 +1,52 @@
 package com.joutio.notification.domain.model;
 
-/**
- * Type d'une notification personnelle. La catégorie de préférence associée est
- * {@link NotificationCategory}.
- */
+import com.joutio.notification.domain.identifier.GameIdentifier;
+import org.jspecify.annotations.Nullable;
+
+/** Type d'une notification ; sa catégorie de préférence en découle. */
 public enum NotificationType {
+    /** Un joueur suit le destinataire. */
     FOLLOW,
-    /** Défi reçu : invitation à une salle {@code INVITED} ({@code sourceId = roomId}). */
+    /** Défi reçu : invitation à une salle {@code INVITED} (source = la salle). */
     CHALLENGE_RECEIVED,
     /** Défi nominatif refusé par l'invité. */
     CHALLENGE_DECLINED,
-    /** Salle acceptée : la partie existe (deep link arène une fois la salle purgée). */
+    /** Salle acceptée : la partie existe (lien vers l'arène une fois la salle purgée). */
     ROOM_ACCEPTED,
-    /**
-     * Relance (« wizz ») : un joueur présent dans la salle demande à son adversaire absent de le
-     * rejoindre. Une seule entrée par salle — chaque relance remplace la précédente.
-     */
+    /** Relance (« wizz ») : un joueur présent appelle son adversaire absent ; une seule entrée par salle. */
     WIZZ,
-    /** Signalement d'une question appartenant à un sujet du joueur. */
+    /** Signalement d'une question d'un sujet du destinataire, anonyme. */
     QUESTION_REPORTED,
-    /** Un sujet du joueur est repassé en DRAFT après la suppression d'un compte. */
-    TOPIC_DRAFTED,
-    /** Information obligatoire : le compte du joueur a été suspendu. */
+    /** Un sujet du destinataire est repassé en brouillon sans qu'il l'ait demandé (motif porté). */
+    TOPIC_UNPUBLISHED,
+    /** Le compte du destinataire est suspendu. */
     ACCOUNT_SUSPENDED;
 
-    /**
-     * Catégorie de préférence d'une notification de ce type ; {@code gameId} distingue une revanche (défi lancé depuis
-     * une partie) d'un défi ordinaire.
-     */
-    public NotificationCategory category(String gameId) {
+    /** Catégorie de préférence ; {@code gameId} distingue une revanche (défi lancé depuis une partie) d'un défi. */
+    public NotificationCategory category(@Nullable GameIdentifier gameId) {
         return switch (this) {
             case FOLLOW -> NotificationCategory.FOLLOW;
-            case CHALLENGE_RECEIVED -> gameId == null ? NotificationCategory.ROOM : NotificationCategory.REMATCH;
-            case QUESTION_REPORTED, TOPIC_DRAFTED -> NotificationCategory.QUESTION;
+            case CHALLENGE_RECEIVED -> challengeCategory(gameId);
+            case CHALLENGE_DECLINED, ROOM_ACCEPTED, WIZZ -> NotificationCategory.ROOM;
+            case QUESTION_REPORTED, TOPIC_UNPUBLISHED -> NotificationCategory.QUESTION;
             case ACCOUNT_SUSPENDED -> NotificationCategory.ACCOUNT;
-            default -> NotificationCategory.ROOM;
         };
+    }
+
+    /** Une notification obligatoire ignore les préférences : suspension du compte, sujet dépublié. */
+    public boolean mandatory() {
+        return this == ACCOUNT_SUSPENDED || this == TOPIC_UNPUBLISHED;
+    }
+
+    /** Une notification anonyme ne garde jamais son acteur : le signalant n'est pas révélé. */
+    public boolean anonymous() {
+        return this == QUESTION_REPORTED;
+    }
+
+    private static NotificationCategory challengeCategory(@Nullable GameIdentifier gameId) {
+        if (gameId == null) {
+            return NotificationCategory.ROOM;
+        }
+        return NotificationCategory.REMATCH;
     }
 }

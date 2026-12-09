@@ -1,89 +1,94 @@
 package com.joutio.notification.domain.command;
 
-import com.joutio.notification.domain.model.NotificationCategory;
+import com.joutio.notification.domain.identifier.GameIdentifier;
+import com.joutio.notification.domain.identifier.NotificationIdentifier;
+import com.joutio.notification.domain.identifier.NotificationSourceIdentifier;
+import com.joutio.notification.domain.identifier.PlayerIdentifier;
+import com.joutio.notification.domain.identifier.TopicIdentifier;
+import com.joutio.notification.domain.model.ActorSnapshot;
 import com.joutio.notification.domain.model.NotificationType;
+import com.joutio.notification.domain.model.TopicUnpublishReason;
 import org.axonframework.modelling.command.TargetAggregateIdentifier;
+import org.jmolecules.architecture.cqrs.Command;
+import org.jspecify.annotations.Nullable;
 
 import java.time.Instant;
 
-/**
- * Commandes du domaine notification. La création est déclenchée par l'ingestion des événements
- * de domaine (identifiant déterministe : relecture Kafka idempotente).
- */
-public interface NotificationCommand {
+/** Les notifications d'un joueur. Chaque commande porte son instant, préparé par l'appelant. */
+public sealed interface NotificationCommand {
 
-    /**
-     * Création d'une notification pour un destinataire (commande système). {@code actorPseudonym} vient de la copie
-     * locale des pseudonymes (texte du push sans lecture) ; {@code null} sans acteur ou pseudonyme encore inconnu.
-     */
+    /** Crée une notification (ingestion) ; un type anonyme ne porte jamais d'acteur. */
+    @Command
     record CreateNotificationCommand(
-            @TargetAggregateIdentifier String notificationId,
-            String userId,
+            @TargetAggregateIdentifier NotificationIdentifier notificationId,
+            PlayerIdentifier recipientId,
             NotificationType type,
-            String actorId,
-            String actorPseudonym,
-            String sourceId,
-            String topicId,
-            String gameId,
-            Instant expiresAt
+            @Nullable ActorSnapshot actor,
+            NotificationSourceIdentifier sourceId,
+            @Nullable TopicIdentifier topicId,
+            @Nullable GameIdentifier gameId,
+            @Nullable TopicUnpublishReason topicUnpublishReason,
+            @Nullable Instant expiresAt,
+            Instant createdAt
     ) implements NotificationCommand {
     }
 
-    /** Marque une notification comme lue (seul son destinataire y est autorisé). */
+    /** Le destinataire lit sa notification. */
+    @Command
     record MarkNotificationReadCommand(
-            @TargetAggregateIdentifier String notificationId,
-            String userId
+            @TargetAggregateIdentifier NotificationIdentifier notificationId,
+            PlayerIdentifier requestedBy,
+            Instant readAt
     ) implements NotificationCommand {
     }
 
-    /** Repasse une notification en non lue (seul son destinataire y est autorisé). */
+    /** Le destinataire repasse sa notification en non lue. */
+    @Command
     record MarkNotificationUnreadCommand(
-            @TargetAggregateIdentifier String notificationId,
-            String userId
+            @TargetAggregateIdentifier NotificationIdentifier notificationId,
+            PlayerIdentifier requestedBy,
+            Instant unreadAt
     ) implements NotificationCommand {
     }
 
-    /** Supprime une notification (hard delete ; seul son destinataire y est autorisé). */
+    /** Le destinataire supprime sa notification ; l'ingestion la supprime pour lui (relance remplacée, salle annulée). */
+    @Command
     record DeleteNotificationCommand(
-            @TargetAggregateIdentifier String notificationId,
-            String userId
+            @TargetAggregateIdentifier NotificationIdentifier notificationId,
+            PlayerIdentifier requestedBy,
+            Instant deletedAt
     ) implements NotificationCommand {
     }
 
-    /**
-     * L'action de la notification n'est plus possible à {@code expiredAt} (commande système de l'ingestion) ; sans
-     * effet si elle avait déjà expiré.
-     */
+    /** L'action de la notification n'est plus possible à {@code expiredAt} (ingestion). */
+    @Command
     record ExpireNotificationCommand(
-            @TargetAggregateIdentifier String notificationId,
+            @TargetAggregateIdentifier NotificationIdentifier notificationId,
             Instant expiredAt
     ) implements NotificationCommand {
     }
 
-    /** Rattache la partie créée depuis la salle acceptée (commande système de l'ingestion). */
+    /** Rattache la partie créée depuis la salle acceptée (ingestion). */
+    @Command
     record AttachNotificationGameCommand(
-            @TargetAggregateIdentifier String notificationId,
-            String gameId
+            @TargetAggregateIdentifier NotificationIdentifier notificationId,
+            GameIdentifier gameId
     ) implements NotificationCommand {
     }
 
-    /** Marque toutes les notifications non lues d'un joueur comme lues (fan-out). */
+    /** Le joueur lit toutes ses notifications non lues : une commande par notification. */
+    @Command
     record MarkAllNotificationsReadCommand(
-            String userId
+            PlayerIdentifier recipientId,
+            Instant readAt
     ) implements NotificationCommand {
     }
 
-    /** Supprime toutes les notifications d'un joueur (hard delete, fan-out). */
+    /** Le joueur supprime toutes ses notifications : une commande par notification. */
+    @Command
     record DeleteAllNotificationsCommand(
-            String userId
-    ) implements NotificationCommand {
-    }
-
-    /** Active/désactive une catégorie de notification pour un joueur. */
-    record UpdateNotificationPreferenceCommand(
-            @TargetAggregateIdentifier String userId,
-            NotificationCategory category,
-            boolean enabled
+            PlayerIdentifier recipientId,
+            Instant deletedAt
     ) implements NotificationCommand {
     }
 }

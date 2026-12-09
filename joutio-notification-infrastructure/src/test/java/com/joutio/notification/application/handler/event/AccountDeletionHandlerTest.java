@@ -1,124 +1,87 @@
 package com.joutio.notification.application.handler.event;
 
 import com.joutio.axon.autoconfigure.erasure.AxonEventStoreErasureService;
-import com.joutio.identity.domain.event.UserEvent.UserAccountDeletedEvent;
-import com.joutio.notification.domain.command.NotificationInboxCommand.CountUnreadNotificationCommand;
-import com.joutio.notification.infrastructure.out.persistence.adapter.ActorPseudonymAdapter;
-import org.axonframework.commandhandling.gateway.CommandGateway;
-import org.flywaydb.core.Flyway;
-import org.junit.jupiter.api.BeforeAll;
+import com.joutio.identity.domain.event.UserEvent;
+import com.joutio.identity.domain.identifier.AccountDeletionIdentifier;
+import com.joutio.identity.domain.identifier.UserIdentifier;
+import com.joutio.notification.application.service.NotificationInboxCounter;
+import com.joutio.notification.domain.identifier.NotificationIdentifier;
+import com.joutio.notification.domain.identifier.NotificationSourceIdentifier;
+import com.joutio.notification.domain.identifier.PlayerIdentifier;
+import com.joutio.notification.domain.model.NotificationType;
+import com.joutio.notification.domain.port.out.ActorPseudonymPort;
+import com.joutio.notification.domain.port.out.NotificationInboxRepositoryPort;
+import com.joutio.notification.domain.port.out.NotificationPreferencesRepositoryPort;
+import com.joutio.notification.domain.port.out.NotificationRepositoryPort;
+import com.joutio.notification.domain.query.Notification;
 import org.junit.jupiter.api.Test;
-import org.mockito.ArgumentCaptor;
-import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.datasource.DriverManagerDataSource;
-import org.testcontainers.containers.PostgreSQLContainer;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
 
-import javax.sql.DataSource;
 import java.time.Instant;
 import java.util.List;
-import java.util.Set;
-import java.util.TreeSet;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoMoreInteractions;
+import static org.mockito.Mockito.when;
 
-/**
- * Suppression du compte sur le vrai schéma du service (schéma Axon compris) : chaque table qui porte un
- * {@code user_id} est purgée, et une table absente du schéma fait échouer le test.
- */
-@Testcontainers
 class AccountDeletionHandlerTest {
 
-    @Container
-    static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:17-alpine");
-
-    private static final Pattern DELETE = Pattern.compile("DELETE FROM (\\w+) WHERE user_id = \\?.*");
     private static final Instant AT = Instant.parse("2026-12-03T10:00:00Z");
+    private static final PlayerIdentifier BOB = new PlayerIdentifier("bob");
+    private static final PlayerIdentifier ALICE = new PlayerIdentifier("alice");
 
-    private static DataSource dataSource;
-
-    @BeforeAll
-    static void schema() {
-        dataSource = new DriverManagerDataSource(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());
-        migrate("1");
-        // Avant la V2 : une notification de signalement lue (trois événements), avec son acteur.
-        JdbcTemplate jdbc = new JdbcTemplate(dataSource);
-        jdbc.update("""
-                INSERT INTO notification_entry (notification_id, user_id, type, actor_id, read_at, created_at)
-                VALUES ('legacy', 'u9', 'QUESTION_REPORTED', 'reporter', now(), now())""");
-        for (int sequence = 0; sequence < 3; sequence++) {
-            jdbc.update("""
-                    INSERT INTO domain_event_entry (global_index, event_identifier, payload, payload_type, time_stamp,
-                                                    aggregate_identifier, sequence_number, type)
-                    VALUES (?, ?, '\\x00', 'event', '2026-12-01T10:00:00Z', 'legacy', ?, 'NotificationAggregate')""",
-                    sequence + 1, "event-" + sequence, sequence);
-        }
-        migrate(null);
-    }
-
-    private static void migrate(String target) {
-        var configuration = Flyway.configure().dataSource(dataSource)
-                .locations("classpath:db/migration/axon", "classpath:db/migration/notification");
-        (target == null ? configuration : configuration.target(target)).load().migrate();
-    }
+    private final NotificationRepositoryPort notifications = mock(NotificationRepositoryPort.class);
+    private final NotificationInboxRepositoryPort inboxes = mock(NotificationInboxRepositoryPort.class);
+    private final NotificationPreferencesRepositoryPort preferences = mock(NotificationPreferencesRepositoryPort.class);
+    private final ActorPseudonymPort pseudonyms = mock(ActorPseudonymPort.class);
+    private final NotificationInboxCounter counter = mock(NotificationInboxCounter.class);
+    private final AxonEventStoreErasureService erasure = mock(AxonEventStoreErasureService.class);
+    private final AccountDeletionHandler handler =
+            new AccountDeletionHandler(notifications, inboxes, preferences, pseudonyms, counter, erasure);
 
     @Test
-    void purgesEveryUserTable_andUncountsTheUnreadNotificationsItActedIn() {
-        Set<String> purged = new TreeSet<>();
-        JdbcTemplate recording = new JdbcTemplate(dataSource) {
-            @Override
-            public int update(String sql, Object... args) {
-                Matcher table = DELETE.matcher(sql);
-                if (table.matches()) purged.add(table.group(1));
-                return super.update(sql, args);
-            }
-        };
-        JdbcTemplate jdbc = new JdbcTemplate(dataSource);
-        jdbc.update("""
-                INSERT INTO notification_entry (notification_id, user_id, type, actor_id, read_at, created_at, version)
-                VALUES ('n1', 'u1', 'FOLLOW', 'u2', NULL, now(), 0),
-                       ('n2', 'u2', 'FOLLOW', 'u1', NULL, now(), 0),
-                       ('n3', 'u3', 'FOLLOW', 'u1', now(), now(), 1),
-                       ('n4', 'u2', 'FOLLOW', 'u3', NULL, now(), 0)""");
-        jdbc.update("INSERT INTO notification_preference_entry VALUES ('u1', 'ROOM', false, now())");
-        jdbc.update("INSERT INTO notification_inbox VALUES ('u1', 1, 0), ('u2', 2, 1)");
-        jdbc.update("INSERT INTO actor_pseudonym VALUES ('u1', 'Nadia')");
-        AxonEventStoreErasureService erasure = mock(AxonEventStoreErasureService.class);
-        CommandGateway commands = mock(CommandGateway.class);
+    void erasesEverythingOfTheAccount_andRecountsTheOtherInboxes() {
+        // Alice est supprimée : elle a reçu n1, et suivi Bob (n2, dont elle est l'actrice).
+        when(notifications.findByRecipient(ALICE)).thenReturn(List.of(new Notification(
+                new NotificationIdentifier("n1"),
+                ALICE,
+                NotificationType.FOLLOW,
+                ALICE,
+                new NotificationSourceIdentifier("alice"),
+                null,
+                null,
+                null,
+                null,
+                AT,
+                AT,
+                0)));
+        when(notifications.findByActor(ALICE)).thenReturn(List.of(new Notification(
+                new NotificationIdentifier("n2"),
+                BOB,
+                NotificationType.FOLLOW,
+                ALICE,
+                new NotificationSourceIdentifier("alice"),
+                null,
+                null,
+                null,
+                null,
+                null,
+                AT,
+                0)));
 
-        new AccountDeletionHandler(recording, erasure, new ActorPseudonymAdapter(recording), commands)
-                .on(new UserAccountDeletedEvent("u1", "d1", AT, null));
+        handler.on(new UserEvent.UserAccountDeletedEvent(
+                new UserIdentifier("alice"),
+                new AccountDeletionIdentifier("deletion-1"),
+                AT));
 
-        List<String> userTables = jdbc.queryForList("""
-                SELECT table_name FROM information_schema.columns
-                WHERE table_schema = 'public' AND column_name = 'user_id'""", String.class);
-        assertThat(purged).containsExactlyInAnyOrderElementsOf(userTables);
-        assertThat(jdbc.queryForList("SELECT notification_id FROM notification_entry WHERE user_id <> 'u9'",
-                String.class)).containsExactly("n4");
-        assertThat(jdbc.queryForList("SELECT user_id FROM notification_inbox", String.class)).containsExactly("u2");
-        ArgumentCaptor<List<String>> erased = ArgumentCaptor.captor();
-        verify(erasure).eraseAggregates(erased.capture());
-        assertThat(erased.getValue()).containsExactlyInAnyOrder("n1", "n2", "n3", "u1", "inbox:u1");
-        // u2 ne compte plus la notification non lue dont u1 était l'acteur ; celle de u3 était déjà lue.
-        verify(commands).send(CountUnreadNotificationCommand.of("u2", "n2", false, AT));
-        verifyNoMoreInteractions(commands);
-    }
-
-    @Test
-    void migration_versionsEachNotificationAtItsLastSequence_andForgetsTheReporter() {
-        JdbcTemplate jdbc = new JdbcTemplate(dataSource);
-        assertThat(jdbc.queryForMap("SELECT version, actor_id FROM notification_entry WHERE notification_id = 'legacy'"))
-                .containsEntry("version", 2L)
-                .containsEntry("actor_id", null);
-        assertThat(jdbc.queryForObject("""
-                SELECT count(*) FROM information_schema.tables
-                WHERE table_schema = 'public' AND table_name = 'unread_notifications_version'""", Long.class))
-                .isZero();
+        verify(notifications).deleteByRecipient(ALICE);
+        verify(notifications).deleteByActor(ALICE);
+        verify(inboxes).delete(ALICE);
+        verify(preferences).delete(ALICE);
+        verify(pseudonyms).delete(ALICE);
+        verify(counter).recount(BOB, AT);
+        verify(erasure).eraseAggregates(List.of("n1", "n2", "notification-preference:alice"));
     }
 }

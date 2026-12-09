@@ -1,8 +1,12 @@
 package com.joutio.notification.domain.port.out;
 
-/** Port sortant du flux d'événements des notifications (event store de l'agrégat). */
+import com.joutio.notification.domain.identifier.NotificationIdentifier;
+import org.jmolecules.architecture.hexagonal.SecondaryPort;
+
+/** Le flux d'événements des notifications : garde d'idempotence durable, au-delà du read model. */
+@SecondaryPort
 public interface NotificationEventStorePort {
 
-    /** {@code true} si l'agrégat de la notification a déjà au moins un événement. */
-    boolean exists(String notificationId);
+    /** La notification a déjà au moins un fait, même supprimée. */
+    boolean exists(NotificationIdentifier notificationId);
 }

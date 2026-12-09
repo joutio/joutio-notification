@@ -1,45 +1,74 @@
 package com.joutio.notification.application.handler.query;
 
-import com.joutio.notification.domain.model.Notification;
-import com.joutio.notification.domain.model.NotificationInbox;
+import com.joutio.notification.domain.identifier.NotificationIdentifier;
+import com.joutio.notification.domain.identifier.NotificationSourceIdentifier;
+import com.joutio.notification.domain.identifier.PlayerIdentifier;
+import com.joutio.notification.domain.model.NotificationCategory;
 import com.joutio.notification.domain.model.NotificationType;
 import com.joutio.notification.domain.port.out.NotificationInboxRepositoryPort;
-import com.joutio.notification.domain.port.out.NotificationPreferenceRepositoryPort;
+import com.joutio.notification.domain.port.out.NotificationPreferencesRepositoryPort;
 import com.joutio.notification.domain.port.out.NotificationRepositoryPort;
-import com.joutio.notification.domain.query.NotificationQuery.GetNotificationInboxQuery;
-import com.joutio.notification.domain.query.NotificationQuery.GetNotificationQuery;
+import com.joutio.notification.domain.query.Notification;
+import com.joutio.notification.domain.query.NotificationPreferences;
+import com.joutio.notification.domain.query.NotificationQuery;
 import org.junit.jupiter.api.Test;
 
 import java.time.Instant;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class NotificationQueryHandlerTest {
 
+    private static final Instant AT = Instant.parse("2026-12-03T10:00:00Z");
+    private static final PlayerIdentifier BOB = new PlayerIdentifier("bob");
+    private static final PlayerIdentifier ALICE = new PlayerIdentifier("alice");
+
     private final NotificationRepositoryPort notifications = mock(NotificationRepositoryPort.class);
     private final NotificationInboxRepositoryPort inboxes = mock(NotificationInboxRepositoryPort.class);
-    private final NotificationQueryHandler handler = new NotificationQueryHandler(notifications, inboxes,
-            mock(NotificationPreferenceRepositoryPort.class));
+    private final NotificationPreferencesRepositoryPort preferences = mock(NotificationPreferencesRepositoryPort.class);
+    private final NotificationQueryHandler handler = new NotificationQueryHandler(notifications, inboxes, preferences);
 
     @Test
-    void servesTheNotificationToItsRecipientOnly() {
-        Notification notification = Notification.builder().notificationId("n1").userId("u1")
-                .type(NotificationType.FOLLOW).createdAt(Instant.EPOCH).version(3).build();
-        when(notifications.findById("n1")).thenReturn(Optional.of(notification));
+    void aNotification_isServedToItsRecipientOnly() {
+        Notification bobs = new Notification(
+                new NotificationIdentifier("n1"),
+                BOB,
+                NotificationType.FOLLOW,
+                ALICE,
+                new NotificationSourceIdentifier("alice"),
+                null,
+                null,
+                null,
+                null,
+                null,
+                AT,
+                0);
+        when(notifications.find(bobs.notificationId())).thenReturn(Optional.of(bobs));
 
-        assertThat(handler.handle(new GetNotificationQuery(GetNotificationQuery.key("u1", "n1"))))
-                .isEqualTo(notification);
-        assertThat(handler.handle(new GetNotificationQuery("u2:n1"))).isNull();
-        assertThat(handler.handle(new GetNotificationQuery("u1:unknown"))).isNull();
+        assertThat(handler.handle(new NotificationQuery.GetNotificationQuery(BOB, bobs.notificationId()))).isEqualTo(bobs);
+        assertThat(handler.handle(new NotificationQuery.GetNotificationQuery(ALICE, bobs.notificationId()))).isNull();
     }
 
     @Test
-    void servesAnEmptyInboxAtVersionMinusOneBeforeAnyNotification() {
-        when(inboxes.find("u1")).thenReturn(Optional.empty());
+    void preferences_areAllEnabledBeforeAnyChange() {
+        when(preferences.find(BOB)).thenReturn(Optional.empty());
 
-        assertThat(handler.handle(new GetNotificationInboxQuery("u1"))).isEqualTo(new NotificationInbox("u1", 0, -1));
+        NotificationPreferences served = handler.handle(new NotificationQuery.GetNotificationPreferencesQuery(BOB));
+
+        assertThat(served.enabled(NotificationCategory.ROOM)).isTrue();
+        assertThat(served.version()).isEqualTo(-1);
+    }
+
+    @Test
+    void anEmptyInbox_startsAtVersionMinusOne() {
+        when(inboxes.find(BOB)).thenReturn(Optional.empty());
+
+        assertThat(handler.handle(new NotificationQuery.GetNotificationInboxQuery(BOB)).version()).isEqualTo(-1);
     }
 }

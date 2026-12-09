@@ -1,90 +1,73 @@
 # AGENTS.md — joutio-notification
 
-**Inbox par joueur** et préférences de notification, alimentées par les événements de domaine
-des autres services. Package `com.joutio.notification`, base `joutio_notification`, port local
-8093. Service headless : le BFF pousse et expose
+**Inbox par joueur** et préférences de notification, tirées des faits des autres services. Package
+`com.joutio.notification`, base `joutio_notification`, port local 8093. Service headless : le BFF pousse et expose
 ([`docs/api/compte.md`](../../docs/api/compte.md#notifications)).
 
-Lire : `../../AGENTS.md`, [`docs/backend/`](../../docs/backend/hexagonal.md).
+Lire : `../../AGENTS.md`, [`docs/backend/`](../../docs/backend/hexagonal.md),
+[ADR 0004](../../docs/backend/decisions/0004-modelisation-ddd.md).
 
-## Agrégats
+## Agrégats (ADR 0004)
 
-Chaque événement d'un agrégat servi porte l'**état entier** après le changement, à la version de son événement
-(`AggregateLifecycle.getVersion()`) : le record de l'événement est celui que sert la requête.
+Les événements sont des faits : aucun ne porte l'état servi. Les identifiants sont typés (`domain/identifier`), les
+instants arrivent dans les commandes.
 
-- **`NotificationAggregate`** (id = `notificationId`), porte `Notification` ; événements scellés `NotificationEvent` :
-  - `CreateNotificationCommand` (système) → `NotificationCreatedEvent` (champs à plat lus par le BFF, dont
-    `actorPseudonym`, et `notification`) ; un signalement ne garde jamais son acteur ;
-  - `MarkNotificationRead/UnreadCommand` (destinataire seulement) → `NotificationRead/UnreadEvent` ;
-  - `ExpireNotificationCommand` (ingestion, sans effet si déjà expirée à cette date) → `NotificationExpiredEvent` ;
-  - `AttachNotificationGameCommand` (ingestion) → `NotificationGameAttachedEvent` ;
-  - `DeleteNotificationCommand` (destinataire seulement) → `NotificationDeletedEvent` (`notification()` nulle), puis
-    `markDeleted()` ;
-  - fan-out sans état : `MarkAllNotificationsReadCommand`, `DeleteAllNotificationsCommand`.
-- **`NotificationInboxAggregate`** (`inbox:<userId>`) : les notifications non lues du joueur, comptées par
-  `CountUnreadNotificationCommand` (idempotente, nomme sa notification) → `NotificationInboxChangedEvent` (état entier
-  `NotificationInbox`). Envoyées par `NotificationInboxPolicy` (`@DisallowReplay`, sans état) sur la création, la
-  lecture, la remise en non lue et la suppression d'une notification.
-- **`NotificationPreferenceAggregate`** : `UpdateNotificationPreferenceCommand`
-  (`CREATE_IF_MISSING`).
-  - Catégories `FOLLOW|ROOM|REMATCH|QUESTION` réglables, activées par défaut. Un `CHALLENGE_RECEIVED` portant un
-    `gameId` (revanche) relève de `REMATCH` (`NotificationType.category(gameId)`).
-  - `ACCOUNT` est obligatoire et ignore les préférences.
-  - Une notification d'une catégorie coupée n'est pas créée.
+- **`NotificationAggregate`** (`NotificationIdentifier` = UUID de `type:source:destinataire`, plus l'instant pour une
+  source qui se répète : relance, dépublication) :
+  - `CreateNotificationCommand` (ingestion) → `NotificationCreatedEvent` (`actor` = `ActorSnapshot { playerId,
+    pseudonym? }`, figé pour le push) ; un type anonyme (`QUESTION_REPORTED`) avec un acteur est refusé ;
+  - `MarkNotificationRead/UnreadCommand`, `DeleteNotificationCommand` (destinataire seulement,
+    `NotNotificationRecipientProblem`) → `NotificationRead/Unread/DeletedEvent`, puis `markDeleted()` ;
+  - `ExpireNotificationCommand` (sans effet si déjà expirée à cette date), `AttachNotificationGameCommand` (ingestion) ;
+  - fan-out sans état (`NotificationCommandService`) : `MarkAllNotificationsReadCommand`, `DeleteAllNotificationsCommand`.
+- **`NotificationPreferenceAggregate`** (`notification-preference:<joueur>`, `CREATE_IF_MISSING`) :
+  `Enable/DisableNotificationCategoryCommand` → `NotificationCategoryEnabled/DisabledEvent`, seulement si l'état change ;
+  `ACCOUNT` ne se coupe pas (`MandatoryCategoryProblem`). Catégories `FOLLOW|ROOM|REMATCH|QUESTION` actives par
+  défaut ; un `CHALLENGE_RECEIVED` portant un `gameId` (revanche) relève de `REMATCH`.
+- Types obligatoires (ignorent les préférences) : `ACCOUNT_SUSPENDED`, `TOPIC_UNPUBLISHED`.
 - Le BFF pousse `NotificationCreatedEvent` en STOMP, Web Push et push Expo.
 
 ## Ingestion (`NotificationIngestionHandler`, groupe `notification-ingestion`)
 
 | Événement | Effet |
 |---|---|
-| `PlayerFollowedEvent` (player) | `FOLLOW` pour le joueur suivi |
-| `RoomCreatedEvent` (`CHALLENGE`/`REMATCH`, salle `INVITED`) | `CHALLENGE_RECEIVED` pour l'invité (`gameId` d'origine et expiration 10 s si revanche) |
-| `RoomRemindedEvent` `INVITATION` | invitation remplacée : l'ancienne supprimée, une nouvelle `CHALLENGE_RECEIVED` non lue (push) |
-| `RoomRemindedEvent` `PRESENCE` | `WIZZ` : une entrée par salle, remplacée à chaque relance |
+| `PlayerFollowedEvent` (player) | `FOLLOW` pour le joueur suivi (source = le suiveur) |
+| `RoomCreatedEvent` (`CHALLENGE`/`REMATCH`) | `CHALLENGE_RECEIVED` pour l'invité (`gameId` d'origine si revanche, échéance de la salle) |
+| `RoomRemindedEvent` `INVITATION` | l'invitation précédente supprimée, une nouvelle `CHALLENGE_RECEIVED` non lue (push) |
+| `RoomRemindedEvent` `PRESENCE` | le `WIZZ` précédent supprimé, un nouveau |
 | `RoomAcceptedEvent` | invitation expirée ; `ROOM_ACCEPTED` pour le lanceur |
 | `RoomDeclinedEvent` | invitation expirée ; `CHALLENGE_DECLINED` pour le lanceur |
 | `RoomCancelledEvent` | invitation **supprimée** ; relance expirée |
 | `RoomExpired/PurgedEvent` | invitation et relance expirées |
-| `RoomEnteredEvent`, `RoomFailedEvent` | expirent la relance en attente |
-| `RoomCompletedEvent` | relance expirée ; rattache le `gameId` aux `ROOM_ACCEPTED` (lien vers l'arène après la purge de la salle) |
-| `QuestionReportedEvent` | `QUESTION_REPORTED` pour le créateur du sujet, **anonyme** (sans acteur) |
-| `UserSuspendedEvent` | `ACCOUNT_SUSPENDED` (catégorie `ACCOUNT`) |
-| `TopicUnpublishedAfterAccountDeletionEvent` | `TOPIC_DRAFTED` pour le propriétaire du sujet |
+| `RoomEnteredEvent` | expire la relance du joueur entré ; `RoomFailedEvent` : expire la relance |
+| `RoomCompletedEvent` | relance expirée ; rattache le `gameId` aux `ROOM_ACCEPTED` (lien vers l'arène après la purge) |
+| `QuestionReportedEvent` (theme) | `QUESTION_REPORTED` pour le créateur du sujet, **anonyme** |
+| `TopicUnpublishedEvent` (theme) | `TOPIC_UNPUBLISHED` avec son motif (`NOT_ENOUGH_QUESTIONS`, `ACCOUNT_DELETION`) si ce n'est pas le créateur qui l'a décidé |
+| `UserSuspendedEvent` (identity) | `ACCOUNT_SUSPENDED` (source = la suspension) |
 
-- Toutes les notifications de salle ont `sourceId = roomId`. Expirer et rattacher la partie passent par des commandes
-  à l'agrégat, une par notification trouvée dans l'inbox (`findBySourceIdAndType`), jamais par une écriture directe
-  du read model. Les autres événements de salle et l'appariement public ne vont pas dans l'inbox (temps réel
-  seulement).
-- **Idempotence** :
-  - `notificationId = UUID(type:sourceId:userId)`, avec garde d'existence et contrainte unique
-    `uq_notification_source` ;
-  - une relecture postérieure à une suppression est ignorée (lecture de l'event store), sinon
-    `AggregateStreamCreationException` empoisonnerait le processor.
-- Chaque événement porte ses destinataires : aucun index de routage, aucune requête sortante.
-- **Pseudonyme de l'acteur** : `ActorPseudonymProjection` copie les pseudonymes depuis les événements du profil
-  (`PlayerProfileEvent`, table `actor_pseudonym`) ; l'ingestion le pose dans `CreateNotificationCommand`, et
-  `NotificationCreatedEvent.actorPseudonym` donne au BFF le texte du push sans lecture. Seule copie d'un autre domaine
-  admise ici ([ADR 0002 § 5](../../docs/backend/decisions/0002-vues-servies-bff-passerelle.md)) : sortie serveur sans
-  client. Un signalement reste anonyme.
-- **Suppression de compte** (`AccountDeletionHandler`) : inbox, boîte, préférences et pseudonyme du joueur, et les
-  notifications dont il était l'acteur ; leurs agrégats (dont `inbox:<userId>` et l'agrégat de préférences) sont
-  effacés de l'event store. Les destinataires ne comptent plus celles de ces notifications qui étaient non lues
-  (`CountUnreadNotificationCommand`).
+- Notifications de salle : `sourceId = roomId`. Expirer, supprimer et rattacher passent par une commande par
+  notification trouvée (`findBySource`), jamais par une écriture du read model.
+- **Idempotence** : identifiant tiré de la source, garde du read model puis de l'event store
+  (`NotificationEventStorePort`) pour une notification déjà supprimée.
+- **Pseudonyme de l'acteur** : `ActorPseudonymProjection` copie `PlayerProfileCreatedEvent` et
+  `PlayerPseudonymUpdatedEvent` (table `actor_pseudonym`) ; seule copie d'un autre domaine admise ici (sortie serveur
+  sans client).
+- **Suppression de compte** (`AccountDeletionHandler`, ports et requêtes dérivées) : ses notifications, celles dont il
+  était l'acteur, sa boîte, ses préférences et son pseudonyme ; les boîtes des autres destinataires sont recomptées ;
+  les agrégats sont effacés de l'event store.
 
 ## Read models et ressources
 
-Le `@QueryHandler` renvoie le record du domaine tel qu'il est stocké ; la projection émet ensuite chaque événement du
-domaine en `EventEnvelope` ([ADR 0002](../../docs/backend/decisions/0002-vues-servies-bff-passerelle.md), avenant du
-2026-12-03).
-
 | Projection (groupe) | Table | Ressource |
 |---|---|---|
-| `NotificationProjection` (`notification-projection`) | `notification_entry` (ligne purgée à la suppression) | `notification` (`GetNotificationQuery`, clé `<userId>:<notificationId>`) → `Notification`, `null` si elle n'existe pas ou plus ou n'est pas au lecteur, puis `NotificationEvent` |
-| `NotificationInboxProjection` (`notification-inbox-projection`) | `notification_inbox` | `notification-inbox` (`GetNotificationInboxQuery(userId)`) → `NotificationInbox { userId, unread, version }` (vide à la version -1 avant toute notification), puis `NotificationInboxEvent` |
-| `NotificationPreferenceProjection` | `notification_preference_entry` | — |
+| `NotificationProjection` (`notification-projection`) | `notification_entry` (ligne purgée à la suppression), `notification_inbox` | `notification` (`GetNotificationQuery(recipientId, notificationId)`, clé `<destinataire>:<notification>`) → `Notification` ou `null`, puis `NotificationEvent` ; `notification-inbox` (`GetNotificationInboxQuery`) → `NotificationInbox` (version -1 vide), puis `NotificationInboxUpdatedEvent` |
+| `NotificationPreferencesProjection` (`notification-preferences-projection`) | `notification_preferences` (`disabled` en jsonb) | `GetNotificationPreferencesQuery` → `NotificationPreferences` (version -1 avant tout changement), puis `NotificationPreferenceEvent` |
+| `ActorPseudonymProjection` (`actor-pseudonym-projection`) | `actor_pseudonym` | — |
 
-Autres lectures : `GetNotificationsQuery` → `NotificationPage` de `Notification` (avec `first` et `last`), lue
-une fois à l'ouverture de la boîte ; `GetNotificationPreferencesQuery`.
+- La boîte est **recomptée** (`NotificationInboxCounter`, `countUnread` dérivé) après chaque fait, dans le groupe
+  ordonné de `NotificationProjection` : version de la ligne, +1 seulement si le compte change.
+- `SearchNotificationsQuery(recipientId, SearchRequest)` → `SearchResponse<Notification>` (filtre `unread`, la plus
+  récente d'abord, destinataire imposé par l'adaptateur).
 
 Contrats consommés : `joutio-player-domain`, `joutio-matchmaking-domain`, `joutio-theme-domain`,
 `joutio-identity-domain`.
@@ -92,13 +75,13 @@ Contrats consommés : `joutio-player-domain`, `joutio-matchmaking-domain`, `jout
 ## Commandes
 
 ```bash
-mvn -q -pl joutio-notification-domain test
-mvn -pl joutio-notification-infrastructure test
+mvn -q -pl joutio-notification-domain install
+mvn -pl joutio-notification-infrastructure test   # Testcontainers PostgreSQL, ArchUnit
 ```
 
 ## Pièges
 
-- `NotificationIngestionHandler` vérifie qu'un agrégat existe par `NotificationEventStorePort` (adaptateur
-  `NotificationEventStoreAdapter`), jamais par l'`EventStore` lui-même.
+- Vérifier qu'un agrégat existe par `NotificationEventStorePort`, jamais par l'`EventStore` lui-même.
 - Une notification effacée avec le compte de son acteur n'émet rien sur sa ressource `notification` : la page relue
   à l'ouverture la fait disparaître.
+- Repository : requêtes dérivées seulement (`DerivedQueriesTest`).
