@@ -1,3 +1,13 @@
+## [0.2.0](https://github.com/joutio/joutio-notification/compare/v0.1.1...v0.2.0) (2026-12-09)
+
+### ⚠ BREAKING CHANGES
+
+* **notification:** notification events, commands and queries change shape.
+
+### Features
+
+* **notification:** emit notification facts and project the inbox (ADR 0004) ([69d54f3](https://github.com/joutio/joutio-notification/commit/69d54f37b5d4e9f4d5a37a955fc0313a2fa6ba65))
+
 ## [0.1.1](https://github.com/joutio/joutio-notification/compare/v0.1.0...v0.1.1) (2026-12-08)
 
 ### Bug Fixes
