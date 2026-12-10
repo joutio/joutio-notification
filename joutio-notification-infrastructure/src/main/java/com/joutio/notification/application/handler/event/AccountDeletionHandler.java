@@ -71,7 +71,7 @@ public class AccountDeletionHandler {
         preferences.delete(player);
         pseudonyms.delete(player);
         for (PlayerIdentifier recipient : otherRecipients) {
-            inboxCounter.recount(recipient, event.deletedAt());
+            inboxCounter.recount(recipient);
         }
         erasedAggregates.add(NotificationPreferenceIdentifier.of(player).value());
         eventStoreErasure.eraseAggregates(erasedAggregates);

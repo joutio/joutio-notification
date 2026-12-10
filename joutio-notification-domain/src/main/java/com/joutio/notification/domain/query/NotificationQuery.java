@@ -15,18 +15,17 @@ public interface NotificationQuery {
     }
 
     /**
-     * Une notification ({@link Notification}, {@code null} si elle n'existe pas ou plus, ou n'est pas à ce joueur),
-     * puis chaque {@code NotificationEvent}. Clé de la ressource : {@code <destinataire>:<notification>}.
+     * Une notification ({@link Notification}, {@code null} si elle n'existe pas ou plus, ou n'est pas à ce joueur), puis sa valeur à chaque changement. Clé de la ressource : {@code <destinataire>:<notification>}.
      */
     record GetNotificationQuery(PlayerIdentifier recipientId, NotificationIdentifier notificationId)
             implements NotificationQuery {
     }
 
-    /** La boîte ({@link NotificationInbox}, vide à la version -1), puis chaque {@code NotificationInboxUpdatedEvent}. */
+    /** La boîte ({@link NotificationInbox}, vide à la version -1), puis sa valeur à chaque changement. */
     record GetNotificationInboxQuery(PlayerIdentifier recipientId) implements NotificationQuery {
     }
 
-    /** Les préférences ({@link NotificationPreferences}), puis chaque {@code NotificationPreferenceEvent}. */
+    /** Les préférences ({@link NotificationPreferences}), puis sa valeur à chaque changement. */
     record GetNotificationPreferencesQuery(PlayerIdentifier playerId) implements NotificationQuery {
     }
 }

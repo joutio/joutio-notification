@@ -33,7 +33,7 @@ class NotificationInboxCounterTest {
         when(inboxes.find(BOB)).thenReturn(Optional.empty());
         when(notifications.countUnread(BOB)).thenReturn(1);
 
-        counter.recount(BOB, AT);
+        counter.recount(BOB);
 
         verify(inboxes).save(new NotificationInbox(BOB, 1, 0));
         verify(emitter).emit(any(Class.class), any(java.util.function.Predicate.class), any(Object.class));
@@ -44,7 +44,7 @@ class NotificationInboxCounterTest {
         when(inboxes.find(BOB)).thenReturn(Optional.of(new NotificationInbox(BOB, 2, 4)));
         when(notifications.countUnread(BOB)).thenReturn(2);
 
-        counter.recount(BOB, AT);
+        counter.recount(BOB);
 
         verify(inboxes, never()).save(any());
         verifyNoInteractions(emitter);

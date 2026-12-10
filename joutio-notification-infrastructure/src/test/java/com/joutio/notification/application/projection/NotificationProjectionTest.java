@@ -51,7 +51,7 @@ class NotificationProjectionTest {
                 null,
                 null,
                 null,
-                AT), 0, AT);
+                AT), 0);
 
         ArgumentCaptor<Notification> saved = ArgumentCaptor.forClass(Notification.class);
         verify(notifications).save(saved.capture());
@@ -59,7 +59,7 @@ class NotificationProjectionTest {
         assertThat(saved.getValue().unread()).isTrue();
         verify(emitter).emit(eq(com.joutio.notification.domain.query.NotificationQuery.GetNotificationQuery.class),
                 any(java.util.function.Predicate.class), any(Object.class));
-        verify(counter).recount(BOB, AT);
+        verify(counter).recount(BOB);
     }
 
     @Test
@@ -78,21 +78,23 @@ class NotificationProjectionTest {
                 AT,
                 0)));
 
-        projection.on(new NotificationEvent.NotificationReadEvent(ID, BOB, AT), 1, AT);
+        projection.on(new NotificationEvent.NotificationReadEvent(ID, BOB, AT), 1);
 
         ArgumentCaptor<Notification> saved = ArgumentCaptor.forClass(Notification.class);
         verify(notifications).save(saved.capture());
         assertThat(saved.getValue().readAt()).isEqualTo(AT);
         assertThat(saved.getValue().version()).isEqualTo(1);
-        verify(counter).recount(BOB, AT);
+        verify(counter).recount(BOB);
     }
 
     @Test
     void deleted_purgesTheRow() {
-        projection.on(new NotificationEvent.NotificationDeletedEvent(ID, BOB, AT), 2, AT);
+        projection.on(new NotificationEvent.NotificationDeletedEvent(ID, BOB, AT), 2);
 
         verify(notifications).delete(ID);
         verify(notifications, never()).save(any());
-        verify(counter).recount(BOB, AT);
+        verify(emitter).complete(eq(com.joutio.notification.domain.query.NotificationQuery.GetNotificationQuery.class),
+                any(java.util.function.Predicate.class));
+        verify(counter).recount(BOB);
     }
 }

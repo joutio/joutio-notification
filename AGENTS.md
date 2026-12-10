@@ -60,8 +60,8 @@ instants arrivent dans les commandes.
 
 | Projection (groupe) | Table | Ressource |
 |---|---|---|
-| `NotificationProjection` (`notification-projection`) | `notification_entry` (ligne purgée à la suppression), `notification_inbox` | `notification` (`GetNotificationQuery(recipientId, notificationId)`, clé `<destinataire>:<notification>`) → `Notification` ou `null`, puis `NotificationEvent` ; `notification-inbox` (`GetNotificationInboxQuery`) → `NotificationInbox` (version -1 vide), puis `NotificationInboxUpdatedEvent` |
-| `NotificationPreferencesProjection` (`notification-preferences-projection`) | `notification_preferences` (`disabled` en jsonb) | `GetNotificationPreferencesQuery` → `NotificationPreferences` (version -1 avant tout changement), puis `NotificationPreferenceEvent` |
+| `NotificationProjection` (`notification-projection`) | `notification_entry` (ligne purgée à la suppression), `notification_inbox` | `notification` (`GetNotificationQuery(recipientId, notificationId)`, clé `<destinataire>:<notification>`) → `Notification` ou `null`, poussée entière (la suppression termine la requête) ; `notification-inbox` (`GetNotificationInboxQuery`) → `NotificationInbox` (version -1 vide) |
+| `NotificationPreferencesProjection` (`notification-preferences-projection`) | `notification_preferences` (`disabled` en jsonb) | `GetNotificationPreferencesQuery` → `NotificationPreferences` (version -1 avant tout changement), lecture simple |
 | `ActorPseudonymProjection` (`actor-pseudonym-projection`) | `actor_pseudonym` | — |
 
 - La boîte est **recomptée** (`NotificationInboxCounter`, `countUnread` dérivé) après chaque fait, dans le groupe

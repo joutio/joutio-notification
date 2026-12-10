@@ -81,7 +81,7 @@ class AccountDeletionHandlerTest {
         verify(inboxes).delete(ALICE);
         verify(preferences).delete(ALICE);
         verify(pseudonyms).delete(ALICE);
-        verify(counter).recount(BOB, AT);
+        verify(counter).recount(BOB);
         verify(erasure).eraseAggregates(List.of("n1", "n2", "notification-preference:alice"));
     }
 }

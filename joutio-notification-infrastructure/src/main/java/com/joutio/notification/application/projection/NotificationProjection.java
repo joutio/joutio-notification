@@ -1,6 +1,5 @@
 package com.joutio.notification.application.projection;
 
-import com.joutio.microservice.core.domain.model.event.EventEnvelope;
 import com.joutio.notification.application.service.NotificationInboxCounter;
 import com.joutio.notification.domain.event.NotificationEvent;
 import com.joutio.notification.domain.port.out.NotificationInboxRepositoryPort;
@@ -11,16 +10,14 @@ import org.axonframework.config.ProcessingGroup;
 import org.axonframework.eventhandling.EventHandler;
 import org.axonframework.eventhandling.ResetHandler;
 import org.axonframework.eventhandling.SequenceNumber;
-import org.axonframework.eventhandling.Timestamp;
 import org.axonframework.queryhandling.QueryUpdateEmitter;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.time.Instant;
 
 /**
  * Les notifications ({@code notification_entry}) construites depuis leurs faits, version = séquence de l'agrégat ; la
- * suppression purge la ligne. Chaque fait est émis à {@code GetNotificationQuery}, puis la boîte du destinataire est
+ * suppression purge la ligne. La notification entière est poussée à {@code GetNotificationQuery} (sa suppression termine la requête), puis la boîte du destinataire est
  * recomptée dans le même groupe ordonné.
  */
 @Component
@@ -44,21 +41,30 @@ public class NotificationProjection {
 
     @EventHandler
     @Transactional
-    public void on(NotificationEvent event, @SequenceNumber long sequence, @Timestamp Instant at) {
+    public void on(NotificationEvent event, @SequenceNumber long sequence) {
         switch (event) {
             case NotificationEvent.NotificationCreatedEvent created ->
-                    notifications.save(Notification.created(created, sequence));
-            case NotificationEvent.NotificationDeletedEvent deleted ->
-                    notifications.delete(deleted.notificationId());
+                    save(Notification.created(created, sequence));
+            case NotificationEvent.NotificationDeletedEvent deleted -> delete(deleted);
             default -> notifications.find(event.notificationId())
-                    .ifPresent(notification -> notifications.save(notification.apply(event, sequence)));
+                    .ifPresent(notification -> save(notification.apply(event, sequence)));
         }
-        String key = event.recipientId().value() + ":" + event.notificationId().value();
+        inboxCounter.recount(event.recipientId());
+    }
+
+    private void save(Notification notification) {
+        notifications.save(notification);
         emitter.emit(NotificationQuery.GetNotificationQuery.class,
-                query -> query.recipientId().equals(event.recipientId())
-                        && query.notificationId().equals(event.notificationId()),
-                EventEnvelope.of(key, sequence, at, event));
-        inboxCounter.recount(event.recipientId(), at);
+                query -> query.recipientId().equals(notification.recipientId())
+                        && query.notificationId().equals(notification.notificationId()),
+                notification);
+    }
+
+    private void delete(NotificationEvent.NotificationDeletedEvent deleted) {
+        notifications.delete(deleted.notificationId());
+        emitter.complete(NotificationQuery.GetNotificationQuery.class,
+                query -> query.recipientId().equals(deleted.recipientId())
+                        && query.notificationId().equals(deleted.notificationId()));
     }
 
     @ResetHandler
