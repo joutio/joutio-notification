@@ -1,3 +1,13 @@
+## [0.3.0](https://github.com/joutio/joutio-notification/compare/v0.2.0...v0.3.0) (2026-12-10)
+
+### ⚠ BREAKING CHANGES
+
+* **notification:** live query updates carry the query record; the read-only event types are removed.
+
+### Features
+
+* **notification:** emit the notification values to their live queries ([b8cd24a](https://github.com/joutio/joutio-notification/commit/b8cd24a9ef76d370b8c65074ad5c9737cd26c132))
+
 ## [0.2.0](https://github.com/joutio/joutio-notification/compare/v0.1.1...v0.2.0) (2026-12-09)
 
 ### ⚠ BREAKING CHANGES
