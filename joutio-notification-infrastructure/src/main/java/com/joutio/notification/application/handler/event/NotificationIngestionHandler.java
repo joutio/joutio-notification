@@ -83,7 +83,9 @@ public class NotificationIngestionHandler {
 
     // ============================== Compte ==============================
 
-    /** Suspension : information obligatoire, gardée pour être lue après la réactivation. */
+    /**
+     * Suspension : information obligatoire, gardée pour être lue après la réactivation.
+     */
     @EventHandler
     public void on(UserEvent.UserSuspendedEvent event) {
         PlayerIdentifier recipient = player(event.userId().value());
@@ -102,7 +104,9 @@ public class NotificationIngestionHandler {
 
     // ============================== Sujets ==============================
 
-    /** Signalement d'une question : le créateur du sujet est prévenu, sans jamais connaître le signalant. */
+    /**
+     * Signalement d'une question : le créateur du sujet est prévenu, sans jamais connaître le signalant.
+     */
     @EventHandler
     public void on(QuestionReportEvent.QuestionReportedEvent event) {
         PlayerIdentifier creator = player(event.topicCreatorId().value());
@@ -150,7 +154,9 @@ public class NotificationIngestionHandler {
 
     // ======================== Salles (sourceId = roomId) ========================
 
-    /** Défi ou revanche envoyé : l'invité reçoit l'invitation ({@code gameId} : partie d'origine d'une revanche). */
+    /**
+     * Défi ou revanche envoyé : l'invité reçoit l'invitation ({@code gameId} : partie d'origine d'une revanche).
+     */
     @EventHandler
     public void on(RoomEvent.RoomCreatedEvent event) {
         if (!event.origin().requiresAcceptance() || event.inviteeId() == null) {
@@ -202,7 +208,9 @@ public class NotificationIngestionHandler {
                 event.remindedAt());
     }
 
-    /** Défi accepté : l'invitation n'est plus actionnable, le lanceur est prévenu. */
+    /**
+     * Défi accepté : l'invitation n'est plus actionnable, le lanceur est prévenu.
+     */
     @EventHandler
     public void on(RoomEvent.RoomAcceptedEvent event) {
         NotificationSourceIdentifier source = room(event.roomId());
@@ -237,7 +245,9 @@ public class NotificationIngestionHandler {
                 event.declinedAt());
     }
 
-    /** Le joueur appelé est arrivé : sa relance est honorée. */
+    /**
+     * Le joueur appelé est arrivé : sa relance est honorée.
+     */
     @EventHandler
     public void on(RoomEvent.RoomEnteredEvent event) {
         PlayerIdentifier entered = player(event.playerId().value());
@@ -250,7 +260,9 @@ public class NotificationIngestionHandler {
         }
     }
 
-    /** La partie est créée : les acceptations y mènent, même après la purge de la salle. */
+    /**
+     * La partie est créée : les acceptations y mènent, même après la purge de la salle.
+     */
     @EventHandler
     public void on(RoomEvent.RoomCompletedEvent event) {
         NotificationSourceIdentifier source = room(event.roomId());
@@ -261,7 +273,9 @@ public class NotificationIngestionHandler {
         expire(source, NotificationType.WIZZ, event.completedAt());
     }
 
-    /** Salle annulée : l'invitation est supprimée (le client ferme sa modale), la relance expire. */
+    /**
+     * Salle annulée : l'invitation est supprimée (le client ferme sa modale), la relance expire.
+     */
     @EventHandler
     public void on(RoomEvent.RoomCancelledEvent event) {
         NotificationSourceIdentifier source = room(event.roomId());
@@ -279,7 +293,9 @@ public class NotificationIngestionHandler {
         expire(room(event.roomId()), NotificationType.WIZZ, event.failedAt());
     }
 
-    /** Filet : la purge suit normalement un état terminal déjà traité. */
+    /**
+     * Filet : la purge suit normalement un état terminal déjà traité.
+     */
     @EventHandler
     public void on(RoomEvent.RoomPurgedEvent event) {
         expireActionable(room(event.roomId()), event.purgedAt());
@@ -324,17 +340,20 @@ public class NotificationIngestionHandler {
         if (notifications.exists(notificationId) || eventStore.exists(notificationId)) {
             return;
         }
-        commands.send(new NotificationCommand.CreateNotificationCommand(
-                notificationId,
-                recipientId,
-                type,
-                actor(actorId),
-                sourceId,
-                topicId,
-                gameId,
-                topicUnpublishReason,
-                expiresAt,
-                createdAt));
+        commands.send(
+                new NotificationCommand.CreateNotificationCommand(
+                        notificationId,
+                        recipientId,
+                        type,
+                        actor(actorId),
+                        sourceId,
+                        topicId,
+                        gameId,
+                        topicUnpublishReason,
+                        expiresAt,
+                        createdAt
+                )
+        );
     }
 
     private @Nullable ActorSnapshot actor(@Nullable PlayerIdentifier actorId) {
