@@ -1,3 +1,9 @@
+## [0.4.0](https://github.com/joutio/joutio-notification/compare/v0.3.0...v0.4.0) (2026-12-14)
+
+### Features
+
+* **notification:** push creations on a watch query for live toasts ([5a4d30e](https://github.com/joutio/joutio-notification/commit/5a4d30e2c3dd66ba95fd9333ff1aea215aab0e12))
+
 ## [0.3.0](https://github.com/joutio/joutio-notification/compare/v0.2.0...v0.3.0) (2026-12-10)
 
 ### ⚠ BREAKING CHANGES
