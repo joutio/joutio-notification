@@ -25,7 +25,8 @@ instants arrivent dans les commandes.
   `ACCOUNT` ne se coupe pas (`MandatoryCategoryProblem`). Catégories `FOLLOW|ROOM|REMATCH|QUESTION` actives par
   défaut ; un `CHALLENGE_RECEIVED` portant un `gameId` (revanche) relève de `REMATCH`.
 - Types obligatoires (ignorent les préférences) : `ACCOUNT_SUSPENDED`, `TOPIC_UNPUBLISHED`.
-- Le BFF pousse `NotificationCreatedEvent` en STOMP, Web Push et push Expo.
+- Le BFF relaie `NotificationCreatedEvent` en STOMP (requête vivante `WatchNotificationsQuery`, sans groupe Kafka côté
+  BFF), en Web Push et en push Expo.
 
 ## Ingestion (`NotificationIngestionHandler`, groupe `notification-ingestion`)
 

@@ -43,8 +43,12 @@ public class NotificationProjection {
     @Transactional
     public void on(NotificationEvent event, @SequenceNumber long sequence) {
         switch (event) {
-            case NotificationEvent.NotificationCreatedEvent created ->
-                    save(Notification.created(created, sequence));
+            case NotificationEvent.NotificationCreatedEvent created -> {
+                save(Notification.created(created, sequence));
+                emitter.emit(NotificationQuery.WatchNotificationsQuery.class,
+                        query -> query.recipientId().equals(created.recipientId()),
+                        created);
+            }
             case NotificationEvent.NotificationDeletedEvent deleted -> delete(deleted);
             default -> notifications.find(event.notificationId())
                     .ifPresent(notification -> save(notification.apply(event, sequence)));

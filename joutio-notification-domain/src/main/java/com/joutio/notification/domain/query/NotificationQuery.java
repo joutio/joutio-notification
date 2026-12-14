@@ -28,4 +28,12 @@ public interface NotificationQuery {
     /** Les préférences ({@link NotificationPreferences}), puis sa valeur à chaque changement. */
     record GetNotificationPreferencesQuery(PlayerIdentifier playerId) implements NotificationQuery {
     }
+
+    /**
+     * Surveillance des créations de notification d'un joueur : aucune valeur initiale (le handler renvoie
+     * {@code null}), puis chaque {@code NotificationCreatedEvent} du destinataire. Le BFF la relaie vers
+     * {@code /topic/notifications/{userId}} pour les toasts.
+     */
+    record WatchNotificationsQuery(PlayerIdentifier recipientId) implements NotificationQuery {
+    }
 }

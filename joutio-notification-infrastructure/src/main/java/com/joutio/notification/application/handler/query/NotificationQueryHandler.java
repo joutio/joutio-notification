@@ -1,6 +1,7 @@
 package com.joutio.notification.application.handler.query;
 
 import com.joutio.microservice.core.infrastructure.in.api.response.SearchResponse;
+import com.joutio.notification.domain.event.NotificationEvent.NotificationCreatedEvent;
 import com.joutio.notification.domain.port.out.NotificationInboxRepositoryPort;
 import com.joutio.notification.domain.port.out.NotificationPreferencesRepositoryPort;
 import com.joutio.notification.domain.port.out.NotificationRepositoryPort;
@@ -50,5 +51,11 @@ public class NotificationQueryHandler {
     public NotificationPreferences handle(NotificationQuery.GetNotificationPreferencesQuery query) {
         return preferences.find(query.playerId())
                 .orElseGet(() -> NotificationPreferences.initial(query.playerId()));
+    }
+
+    /** Surveillance des créations : aucune valeur initiale, seules les notifications suivantes sont poussées. */
+    @QueryHandler
+    public @Nullable NotificationCreatedEvent handle(NotificationQuery.WatchNotificationsQuery query) {
+        return null;
     }
 }
