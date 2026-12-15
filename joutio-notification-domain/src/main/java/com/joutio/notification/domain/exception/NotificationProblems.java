@@ -43,6 +43,17 @@ public final class NotificationProblems {
         }
     }
 
+    public static class InvalidPushTokenProblem extends BaseProblem {
+        public InvalidPushTokenProblem() {
+            super(
+                    "urn:joutio:notification:invalidPushToken",
+                    ProblemCategory.VALIDATION,
+                    "Invalid push token",
+                    "A push token is an Expo push token of at most 255 characters",
+                    Map.of());
+        }
+    }
+
     public static class ActorPseudonymEmptyProblem extends BaseProblem {
         public ActorPseudonymEmptyProblem() {
             super(

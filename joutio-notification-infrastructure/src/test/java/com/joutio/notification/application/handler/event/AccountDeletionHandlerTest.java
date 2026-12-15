@@ -13,6 +13,8 @@ import com.joutio.notification.domain.port.out.ActorPseudonymPort;
 import com.joutio.notification.domain.port.out.NotificationInboxRepositoryPort;
 import com.joutio.notification.domain.port.out.NotificationPreferencesRepositoryPort;
 import com.joutio.notification.domain.port.out.NotificationRepositoryPort;
+import com.joutio.notification.domain.port.out.PushDeliveryRepositoryPort;
+import com.joutio.notification.domain.port.out.PushDeviceRepositoryPort;
 import com.joutio.notification.domain.query.Notification;
 import org.junit.jupiter.api.Test;
 
@@ -35,11 +37,21 @@ class AccountDeletionHandlerTest {
     private final NotificationRepositoryPort notifications = mock(NotificationRepositoryPort.class);
     private final NotificationInboxRepositoryPort inboxes = mock(NotificationInboxRepositoryPort.class);
     private final NotificationPreferencesRepositoryPort preferences = mock(NotificationPreferencesRepositoryPort.class);
+    private final PushDeviceRepositoryPort pushDevices = mock(PushDeviceRepositoryPort.class);
+    private final PushDeliveryRepositoryPort pushDeliveries = mock(PushDeliveryRepositoryPort.class);
     private final ActorPseudonymPort pseudonyms = mock(ActorPseudonymPort.class);
     private final NotificationInboxCounter counter = mock(NotificationInboxCounter.class);
     private final AxonEventStoreErasureService erasure = mock(AxonEventStoreErasureService.class);
     private final AccountDeletionHandler handler =
-            new AccountDeletionHandler(notifications, inboxes, preferences, pseudonyms, counter, erasure);
+            new AccountDeletionHandler(
+                    notifications,
+                    inboxes,
+                    preferences,
+                    pushDevices,
+                    pushDeliveries,
+                    pseudonyms,
+                    counter,
+                    erasure);
 
     @Test
     void erasesEverythingOfTheAccount_andRecountsTheOtherInboxes() {
@@ -77,6 +89,8 @@ class AccountDeletionHandlerTest {
                 AT));
 
         verify(notifications).deleteByRecipient(ALICE);
+        verify(pushDevices).deleteByPlayer(ALICE);
+        verify(pushDeliveries).deleteByRecipient(ALICE);
         verify(notifications).deleteByActor(ALICE);
         verify(inboxes).delete(ALICE);
         verify(preferences).delete(ALICE);

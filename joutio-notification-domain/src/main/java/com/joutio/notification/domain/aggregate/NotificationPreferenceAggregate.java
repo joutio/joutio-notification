@@ -1,11 +1,14 @@
 package com.joutio.notification.domain.aggregate;
 
 import com.joutio.notification.domain.command.NotificationPreferenceCommand;
+import com.joutio.notification.domain.command.PushDeviceCommand;
 import com.joutio.notification.domain.event.NotificationPreferenceEvent;
+import com.joutio.notification.domain.event.PushDeviceEvent;
 import com.joutio.notification.domain.exception.NotificationProblems;
 import com.joutio.notification.domain.identifier.NotificationPreferenceIdentifier;
 import com.joutio.notification.domain.model.DisabledCategories;
 import com.joutio.notification.domain.model.NotificationCategory;
+import com.joutio.notification.domain.model.PushDevices;
 import org.axonframework.commandhandling.CommandHandler;
 import org.axonframework.eventsourcing.EventSourcingHandler;
 import org.axonframework.modelling.command.AggregateIdentifier;
@@ -17,7 +20,8 @@ import org.axonframework.modelling.command.CreationPolicy;
 
 /**
  * Les préférences de notification d'un joueur : toutes les catégories sont actives tant qu'il ne les coupe pas, et
- * {@code ACCOUNT} ne se coupe pas. Un fait par changement réel.
+ * {@code ACCOUNT} ne se coupe pas. Elles portent aussi les appareils du joueur inscrits au push. Un fait par changement
+ * réel.
  */
 @Aggregate
 public class NotificationPreferenceAggregate
@@ -26,6 +30,7 @@ public class NotificationPreferenceAggregate
     @AggregateIdentifier
     private NotificationPreferenceIdentifier preferenceId;
     private DisabledCategories disabled = DisabledCategories.none();
+    private PushDevices devices = PushDevices.none();
 
     protected NotificationPreferenceAggregate() {
     }
@@ -64,6 +69,32 @@ public class NotificationPreferenceAggregate
                 command.enabledAt()));
     }
 
+    @CommandHandler
+    @CreationPolicy(AggregateCreationPolicy.CREATE_IF_MISSING)
+    public void handle(PushDeviceCommand.RegisterPushDeviceCommand command) {
+        if (devices.has(command.installationId(), command.token())) {
+            return;
+        }
+        AggregateLifecycle.apply(new PushDeviceEvent.PushDeviceRegisteredEvent(
+                command.playerId(),
+                command.installationId(),
+                command.token(),
+                command.platform(),
+                command.registeredAt()));
+    }
+
+    @CommandHandler
+    @CreationPolicy(AggregateCreationPolicy.CREATE_IF_MISSING)
+    public void handle(PushDeviceCommand.UnregisterPushDeviceCommand command) {
+        if (!devices.has(command.installationId())) {
+            return;
+        }
+        AggregateLifecycle.apply(new PushDeviceEvent.PushDeviceUnregisteredEvent(
+                command.playerId(),
+                command.installationId(),
+                command.unregisteredAt()));
+    }
+
     @EventSourcingHandler
     void on(NotificationPreferenceEvent.NotificationCategoryDisabledEvent event) {
         this.preferenceId = NotificationPreferenceIdentifier.of(event.playerId());
@@ -73,5 +104,16 @@ public class NotificationPreferenceAggregate
     @EventSourcingHandler
     void on(NotificationPreferenceEvent.NotificationCategoryEnabledEvent event) {
         this.disabled = disabled.without(event.category());
+    }
+
+    @EventSourcingHandler
+    void on(PushDeviceEvent.PushDeviceRegisteredEvent event) {
+        this.preferenceId = NotificationPreferenceIdentifier.of(event.playerId());
+        this.devices = devices.with(event.installationId(), event.token());
+    }
+
+    @EventSourcingHandler
+    void on(PushDeviceEvent.PushDeviceUnregisteredEvent event) {
+        this.devices = devices.without(event.installationId());
     }
 }

@@ -1,8 +1,8 @@
 # AGENTS.md — joutio-notification
 
 **Inbox par joueur** et préférences de notification, tirées des faits des autres services. Package
-`com.joutio.notification`, base `joutio_notification`, port local 8093. Service headless : le BFF pousse et expose
-([`docs/api/compte.md`](../../docs/api/compte.md#notifications)).
+`com.joutio.notification`, base `joutio_notification`, port local 8093. Service headless : le BFF relaie et expose
+([`docs/api/compte.md`](../../docs/api/compte.md#notifications)) ; le service envoie lui-même le push mobile (Expo).
 
 Lire : `../../AGENTS.md`, [`docs/backend/`](../../docs/backend/hexagonal.md),
 [ADR 0004](../../docs/backend/decisions/0004-modelisation-ddd.md).
@@ -24,9 +24,13 @@ instants arrivent dans les commandes.
   `Enable/DisableNotificationCategoryCommand` → `NotificationCategoryEnabled/DisabledEvent`, seulement si l'état change ;
   `ACCOUNT` ne se coupe pas (`MandatoryCategoryProblem`). Catégories `FOLLOW|ROOM|REMATCH|QUESTION` actives par
   défaut ; un `CHALLENGE_RECEIVED` portant un `gameId` (revanche) relève de `REMATCH`.
+  Il porte aussi les **appareils push** du joueur (`PushDevices` : installation → `PushToken` Expo) :
+  `RegisterPushDeviceCommand` → `PushDeviceRegisteredEvent` (sans effet si même installation et même jeton),
+  `UnregisterPushDeviceCommand` → `PushDeviceUnregisteredEvent` (sans effet si l'installation est absente) ; jeton
+  invalide : `InvalidPushTokenProblem`. Commandes du catalogue du BFF `register-push-device` / `unregister-push-device`.
 - Types obligatoires (ignorent les préférences) : `ACCOUNT_SUSPENDED`, `TOPIC_UNPUBLISHED`.
 - Le BFF relaie `NotificationCreatedEvent` en STOMP (requête vivante `WatchNotificationsQuery`, sans groupe Kafka côté
-  BFF), en Web Push et en push Expo.
+  BFF) ; le push Expo part d'ici ([ci-dessous](#push-expo)).
 
 ## Ingestion (`NotificationIngestionHandler`, groupe `notification-ingestion`)
 
@@ -54,8 +58,25 @@ instants arrivent dans les commandes.
   `PlayerPseudonymUpdatedEvent` (table `actor_pseudonym`) ; seule copie d'un autre domaine admise ici (sortie serveur
   sans client).
 - **Suppression de compte** (`AccountDeletionHandler`, ports et requêtes dérivées) : ses notifications, celles dont il
-  était l'acteur, sa boîte, ses préférences et son pseudonyme ; les boîtes des autres destinataires sont recomptées ;
+  était l'acteur, sa boîte, ses préférences, ses appareils, ses livraisons push et son pseudonyme ; les boîtes des autres destinataires sont recomptées ;
   les agrégats sont effacés de l'event store.
+
+## Push Expo
+
+- `PushDeviceProjection` (`push-device-projection`) tient la table `push_device` (clé `joueur:installation`).
+- `PushDevicePolicy` (`push-device-policy`, `@DisallowReplay`) : une installation ou un jeton inscrits par un autre
+  joueur lui sont retirés (un appareil n'appartient qu'à un joueur) ; `UserSuspendedEvent` retire tous les appareils
+  du joueur.
+- `PushDeliveryHandler` (`push-delivery`, `@DisallowReplay`) : `NotificationCreatedEvent` d'un type poussé
+  (`CHALLENGE_RECEIVED`, `WIZZ`, `PushRules`) met une livraison par appareil dans `push_delivery` ;
+  `NotificationDeletedEvent` annule celles pas encore envoyées.
+- `PushDeliveryService`, appelé par `PushDeliveryScheduler` (`joutio.push.expo.poll-interval`, 2 s) : réserve une
+  livraison (`SKIP LOCKED`, bail 60 s), vérifie à l'envoi l'appareil (même jeton, inscrit avant la notification) et la
+  préférence, envoie par `ExpoPushAdapter`, relit le reçu 15 min plus tard ; 5 essais avec recul exponentiel ; un
+  jeton invalide désinscrit l'appareil par commande. Purge des livraisons de plus de 7 jours, une fois par jour.
+- Désactivé par défaut : `joutio.push.expo.enabled` (`JOUTIO_EXPO_PUSH_ENABLED`), jeton d'accès
+  `JOUTIO_EXPO_PUSH_ACCESS_TOKEN` (sécurité renforcée d'Expo). Validation sur appareil :
+  `mobile-applications/joutio-mobile/docs/push-notifications.md`.
 
 ## Read models et ressources
 
@@ -85,4 +106,6 @@ mvn -pl joutio-notification-infrastructure test   # Testcontainers PostgreSQL, A
 - Vérifier qu'un agrégat existe par `NotificationEventStorePort`, jamais par l'`EventStore` lui-même.
 - Une notification effacée avec le compte de son acteur n'émet rien sur sa ressource `notification` : la page relue
   à l'ouverture la fait disparaître.
-- Repository : requêtes dérivées seulement (`DerivedQueriesTest`).
+- Repository : requêtes dérivées seulement (`DerivedQueriesTest`). La réservation d'une livraison est une requête dérivée
+  verrouillée (`@Lock(PESSIMISTIC_WRITE)` et `jakarta.persistence.lock.timeout = -2`, soit `SKIP LOCKED`), dans une
+  transaction.

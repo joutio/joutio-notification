@@ -14,6 +14,13 @@ spring:
       ddl-auto: validate
     open-in-view: false
 
+joutio:
+  push:
+    expo:
+      # Push Expo (mobile) : désactivé tant que le projet EAS n'est pas configuré.
+      enabled: ${JOUTIO_EXPO_PUSH_ENABLED:false}
+      access-token: ${JOUTIO_EXPO_PUSH_ACCESS_TOKEN:}
+
 microservice:
   swagger:
     description: Joutio Notification Module - per-player inbox and preferences

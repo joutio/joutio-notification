@@ -21,6 +21,14 @@ import com.joutio.notification.infrastructure.out.persistence.adapter.ActorPseud
 import com.joutio.notification.infrastructure.out.persistence.adapter.NotificationInboxRepositoryAdapter;
 import com.joutio.notification.infrastructure.out.persistence.adapter.NotificationPreferencesRepositoryAdapter;
 import com.joutio.notification.infrastructure.out.persistence.adapter.NotificationRepositoryAdapter;
+import com.joutio.notification.infrastructure.out.persistence.adapter.PushDeliveryRepositoryAdapter;
+import com.joutio.notification.infrastructure.out.persistence.adapter.PushDeviceRepositoryAdapter;
+import com.joutio.notification.domain.identifier.InstallationIdentifier;
+import com.joutio.notification.domain.identifier.PushDeliveryIdentifier;
+import com.joutio.notification.domain.model.PushDelivery;
+import com.joutio.notification.domain.model.PushDevice;
+import com.joutio.notification.domain.model.PushPlatform;
+import com.joutio.notification.domain.model.PushToken;
 import com.joutio.notification.infrastructure.out.persistence.entity.NotificationJpaEntity;
 import com.joutio.notification.infrastructure.out.persistence.repository.NotificationJpaRepository;
 import org.junit.jupiter.api.Test;
@@ -59,7 +67,8 @@ class NotificationPersistenceTest {
     @EntityScan(basePackageClasses = NotificationJpaEntity.class)
     @EnableJpaRepositories(basePackageClasses = NotificationJpaRepository.class)
     @Import({NotificationRepositoryAdapter.class, NotificationInboxRepositoryAdapter.class,
-            NotificationPreferencesRepositoryAdapter.class, ActorPseudonymAdapter.class})
+            NotificationPreferencesRepositoryAdapter.class, ActorPseudonymAdapter.class,
+            PushDeviceRepositoryAdapter.class, PushDeliveryRepositoryAdapter.class})
     static class Persistence {
     }
 
@@ -85,6 +94,10 @@ class NotificationPersistenceTest {
     private NotificationPreferencesRepositoryAdapter preferences;
     @Autowired
     private ActorPseudonymAdapter pseudonyms;
+    @Autowired
+    private PushDeviceRepositoryAdapter pushDevices;
+    @Autowired
+    private PushDeliveryRepositoryAdapter pushDeliveries;
 
     private static Notification notification(String id, PlayerIdentifier recipient, Instant createdAt, boolean read) {
         Instant readAt = null;
@@ -157,5 +170,53 @@ class NotificationPersistenceTest {
         assertThat(pseudonyms.find(ALICE)).contains(new ActorPseudonym("Alice"));
         pseudonyms.delete(ALICE);
         assertThat(pseudonyms.find(ALICE)).isEmpty();
+    }
+
+    @Test
+    void pushDevices_roundTrip_andAreFoundByInstallationOrToken() {
+        InstallationIdentifier phone = new InstallationIdentifier("installation-0001");
+        PushToken token = new PushToken("ExponentPushToken[abc]");
+        PushDevice bobPhone = new PushDevice(BOB, phone, token, PushPlatform.IOS, AT);
+        PushDevice alicePhone = new PushDevice(ALICE, phone, token, PushPlatform.ANDROID, AT);
+        pushDevices.save(bobPhone);
+        pushDevices.save(alicePhone);
+
+        assertThat(pushDevices.find(BOB, phone)).contains(bobPhone);
+        assertThat(pushDevices.findByInstallationOrToken(phone, token)).containsExactlyInAnyOrder(bobPhone, alicePhone);
+
+        pushDevices.delete(BOB, phone);
+        pushDevices.deleteByPlayer(ALICE);
+        assertThat(pushDevices.findByInstallationOrToken(phone, token)).isEmpty();
+    }
+
+    @Test
+    void pushDeliveries_areClaimedOnce_thenSentAndFinished() {
+        PushDeliveryIdentifier id = new PushDeliveryIdentifier("n1:installation-0001");
+        PushDelivery delivery = new PushDelivery(
+                id,
+                new NotificationIdentifier("n1"),
+                BOB,
+                new InstallationIdentifier("installation-0001"),
+                new PushToken("ExponentPushToken[abc]"),
+                NotificationType.WIZZ,
+                new NotificationSourceIdentifier("room-1"),
+                null,
+                AT.plusSeconds(600),
+                null,
+                0,
+                AT);
+        pushDeliveries.enqueue(delivery);
+        pushDeliveries.enqueue(delivery);
+
+        assertThat(pushDeliveries.claim(AT, AT.plusSeconds(60))).hasValueSatisfying(claimed ->
+                assertThat(claimed.attempts()).isEqualTo(1));
+        assertThat(pushDeliveries.claim(AT, AT.plusSeconds(60))).isEmpty();
+
+        pushDeliveries.sent(id, "ticket", AT.plusSeconds(900));
+        assertThat(pushDeliveries.claim(AT.plusSeconds(900), AT.plusSeconds(960))).hasValueSatisfying(claimed ->
+                assertThat(claimed.ticket()).isEqualTo("ticket"));
+
+        pushDeliveries.finish(id);
+        assertThat(pushDeliveries.claim(AT.plusSeconds(10_000), AT.plusSeconds(10_060))).isEmpty();
     }
 }

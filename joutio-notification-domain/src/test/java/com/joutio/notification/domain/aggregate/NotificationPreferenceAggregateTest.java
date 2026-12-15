@@ -1,6 +1,11 @@
 package com.joutio.notification.domain.aggregate;
 
 import com.joutio.notification.domain.command.NotificationPreferenceCommand;
+import com.joutio.notification.domain.command.PushDeviceCommand;
+import com.joutio.notification.domain.event.PushDeviceEvent;
+import com.joutio.notification.domain.identifier.InstallationIdentifier;
+import com.joutio.notification.domain.model.PushPlatform;
+import com.joutio.notification.domain.model.PushToken;
 import com.joutio.notification.domain.event.NotificationPreferenceEvent;
 import com.joutio.notification.domain.exception.NotificationProblems;
 import com.joutio.notification.domain.identifier.PlayerIdentifier;
@@ -73,5 +78,55 @@ class NotificationPreferenceAggregateTest {
                         NotificationCategory.FOLLOW,
                         AT))
                 .expectNoEvents();
+    }
+
+    private static final InstallationIdentifier PHONE = new InstallationIdentifier("installation-0001");
+    private static final PushToken TOKEN = new PushToken("ExponentPushToken[abc]");
+
+    private static PushDeviceEvent.PushDeviceRegisteredEvent phoneRegistered() {
+        return new PushDeviceEvent.PushDeviceRegisteredEvent(PLAYER, PHONE, TOKEN, PushPlatform.IOS, AT);
+    }
+
+    @Test
+    void register_newDevice_createsThePreferences() {
+        fixture.givenNoPriorActivity()
+                .when(PushDeviceCommand.RegisterPushDeviceCommand.of(PLAYER, PHONE, TOKEN, PushPlatform.IOS, AT))
+                .expectEvents(phoneRegistered());
+    }
+
+    @Test
+    void register_sameToken_emitsNothing() {
+        fixture.given(phoneRegistered())
+                .when(PushDeviceCommand.RegisterPushDeviceCommand.of(PLAYER, PHONE, TOKEN, PushPlatform.IOS, AT))
+                .expectNoEvents();
+    }
+
+    @Test
+    void register_newToken_registersAgain() {
+        PushToken rotated = new PushToken("ExponentPushToken[def]");
+        fixture.given(phoneRegistered())
+                .when(PushDeviceCommand.RegisterPushDeviceCommand.of(PLAYER, PHONE, rotated, PushPlatform.IOS, AT))
+                .expectEvents(new PushDeviceEvent.PushDeviceRegisteredEvent(PLAYER, PHONE, rotated, PushPlatform.IOS, AT));
+    }
+
+    @Test
+    void unregister_registeredDevice() {
+        fixture.given(phoneRegistered())
+                .when(PushDeviceCommand.UnregisterPushDeviceCommand.of(PLAYER, PHONE, AT))
+                .expectEvents(new PushDeviceEvent.PushDeviceUnregisteredEvent(PLAYER, PHONE, AT));
+    }
+
+    @Test
+    void unregister_unknownDevice_emitsNothing() {
+        fixture.givenNoPriorActivity()
+                .when(PushDeviceCommand.UnregisterPushDeviceCommand.of(PLAYER, PHONE, AT))
+                .expectNoEvents();
+    }
+
+    @Test
+    void pushToken_mustBeAnExpoToken() {
+        org.junit.jupiter.api.Assertions.assertThrows(
+                NotificationProblems.InvalidPushTokenProblem.class,
+                () -> new PushToken("not-a-token"));
     }
 }

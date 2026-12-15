@@ -9,6 +9,8 @@ import com.joutio.notification.domain.port.out.ActorPseudonymPort;
 import com.joutio.notification.domain.port.out.NotificationInboxRepositoryPort;
 import com.joutio.notification.domain.port.out.NotificationPreferencesRepositoryPort;
 import com.joutio.notification.domain.port.out.NotificationRepositoryPort;
+import com.joutio.notification.domain.port.out.PushDeliveryRepositoryPort;
+import com.joutio.notification.domain.port.out.PushDeviceRepositoryPort;
 import com.joutio.notification.domain.query.Notification;
 import org.axonframework.config.ProcessingGroup;
 import org.axonframework.eventhandling.EventHandler;
@@ -21,7 +23,8 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * Efface ce qui touche un compte supprimé : ses notifications, sa boîte, ses préférences, sa copie de pseudonyme et
+ * Efface ce qui touche un compte supprimé : ses notifications, sa boîte, ses préférences, ses appareils et leurs
+ * livraisons push, sa copie de pseudonyme et
  * les notifications dont il était l'acteur, puis leurs agrégats dans l'event store. Les boîtes des autres
  * destinataires de ces notifications sont recomptées.
  */
@@ -32,6 +35,8 @@ public class AccountDeletionHandler {
     private final NotificationRepositoryPort notifications;
     private final NotificationInboxRepositoryPort inboxes;
     private final NotificationPreferencesRepositoryPort preferences;
+    private final PushDeviceRepositoryPort pushDevices;
+    private final PushDeliveryRepositoryPort pushDeliveries;
     private final ActorPseudonymPort pseudonyms;
     private final NotificationInboxCounter inboxCounter;
     private final AxonEventStoreErasureService eventStoreErasure;
@@ -39,12 +44,16 @@ public class AccountDeletionHandler {
     public AccountDeletionHandler(NotificationRepositoryPort notifications,
                                   NotificationInboxRepositoryPort inboxes,
                                   NotificationPreferencesRepositoryPort preferences,
+                                  PushDeviceRepositoryPort pushDevices,
+                                  PushDeliveryRepositoryPort pushDeliveries,
                                   ActorPseudonymPort pseudonyms,
                                   NotificationInboxCounter inboxCounter,
                                   AxonEventStoreErasureService eventStoreErasure) {
         this.notifications = notifications;
         this.inboxes = inboxes;
         this.preferences = preferences;
+        this.pushDevices = pushDevices;
+        this.pushDeliveries = pushDeliveries;
         this.pseudonyms = pseudonyms;
         this.inboxCounter = inboxCounter;
         this.eventStoreErasure = eventStoreErasure;
@@ -69,6 +78,8 @@ public class AccountDeletionHandler {
         notifications.deleteByActor(player);
         inboxes.delete(player);
         preferences.delete(player);
+        pushDevices.deleteByPlayer(player);
+        pushDeliveries.deleteByRecipient(player);
         pseudonyms.delete(player);
         for (PlayerIdentifier recipient : otherRecipients) {
             inboxCounter.recount(recipient);

@@ -16,7 +16,8 @@ class DerivedQueriesTest {
 
     static Stream<Method> methods() {
         return Stream.of(NotificationJpaRepository.class, NotificationInboxJpaRepository.class,
-                        NotificationPreferencesJpaRepository.class, ActorPseudonymJpaRepository.class)
+                        NotificationPreferencesJpaRepository.class, ActorPseudonymJpaRepository.class,
+                        PushDeviceJpaRepository.class, PushDeliveryJpaRepository.class)
                 .flatMap(repository -> Arrays.stream(repository.getDeclaredMethods()));
     }
 
