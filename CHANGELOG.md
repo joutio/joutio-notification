@@ -1,3 +1,9 @@
+## [0.5.0](https://github.com/joutio/joutio-notification/compare/v0.4.3...v0.5.0) (2026-12-15)
+
+### Features
+
+* **notification:** own Expo push devices and delivery ([04a4724](https://github.com/joutio/joutio-notification/commit/04a4724e78b450dd0a328c38102bca9b07989f41))
+
 ## [0.4.3](https://github.com/joutio/joutio-notification/compare/v0.4.2...v0.4.3) (2026-12-15)
 
 ### Bug Fixes
