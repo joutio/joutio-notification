@@ -1,3 +1,9 @@
+## [0.4.3](https://github.com/joutio/joutio-notification/compare/v0.4.2...v0.4.3) (2026-12-15)
+
+### Bug Fixes
+
+* **deps:** bump joutio-parent to 0.8.1 ([d51767a](https://github.com/joutio/joutio-notification/commit/d51767a47c22f64fd48481e65c41f3d0121c0695))
+
 ## [0.4.2](https://github.com/joutio/joutio-notification/compare/v0.4.1...v0.4.2) (2026-12-15)
 
 ### Bug Fixes
