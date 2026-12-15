@@ -1,3 +1,9 @@
+## [0.4.2](https://github.com/joutio/joutio-notification/compare/v0.4.1...v0.4.2) (2026-12-15)
+
+### Bug Fixes
+
+* **deps:** pin the published domain contracts ([2c219ea](https://github.com/joutio/joutio-notification/commit/2c219ead6a48371cc0d6ec3c7ef3a4e772aca878))
+
 ## [0.4.1](https://github.com/joutio/joutio-notification/compare/v0.4.0...v0.4.1) (2026-12-15)
 
 ### Bug Fixes
