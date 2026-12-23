@@ -1,8 +1,8 @@
 package com.joutio.notification.application.service;
 
+import com.joutio.notification.application.port.out.NotificationInboxRepositoryPort;
+import com.joutio.notification.application.port.out.NotificationRepositoryPort;
 import com.joutio.notification.domain.identifier.PlayerIdentifier;
-import com.joutio.notification.domain.port.out.NotificationInboxRepositoryPort;
-import com.joutio.notification.domain.port.out.NotificationRepositoryPort;
 import com.joutio.notification.domain.query.NotificationInbox;
 import com.joutio.notification.domain.query.NotificationQuery;
 import org.axonframework.queryhandling.QueryUpdateEmitter;

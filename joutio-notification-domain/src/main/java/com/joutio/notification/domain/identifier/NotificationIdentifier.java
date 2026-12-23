@@ -7,6 +7,7 @@ import org.jmolecules.ddd.types.Identifier;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.UUID;
+import org.jspecify.annotations.NonNull;
 
 /**
  * Identifiant d'une notification, tiré de ce qui l'a provoquée : rejouer l'événement source ne crée rien deux fois.
@@ -38,6 +39,7 @@ public record NotificationIdentifier(String value) implements Identifier {
         return new NotificationIdentifier(uuid.toString());
     }
 
+    @NonNull
     @Override
     public String toString() {
         return value;

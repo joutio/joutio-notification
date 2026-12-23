@@ -1,7 +1,7 @@
 package com.joutio.notification.infrastructure.out.persistence.adapter;
 
+import com.joutio.notification.application.port.out.NotificationInboxRepositoryPort;
 import com.joutio.notification.domain.identifier.PlayerIdentifier;
-import com.joutio.notification.domain.port.out.NotificationInboxRepositoryPort;
 import com.joutio.notification.domain.query.NotificationInbox;
 import com.joutio.notification.infrastructure.out.persistence.entity.NotificationInboxJpaEntity;
 import com.joutio.notification.infrastructure.out.persistence.repository.NotificationInboxJpaRepository;

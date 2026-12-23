@@ -8,7 +8,6 @@ import com.joutio.notification.domain.model.PushToken;
 import org.axonframework.modelling.command.TargetAggregateIdentifier;
 import org.jmolecules.architecture.cqrs.Command;
 
-import java.time.Instant;
 
 /** Les appareils d'un joueur inscrits au push, portés par ses préférences de notification. */
 public sealed interface PushDeviceCommand {
@@ -20,22 +19,19 @@ public sealed interface PushDeviceCommand {
             PlayerIdentifier playerId,
             InstallationIdentifier installationId,
             PushToken token,
-            PushPlatform platform,
-            Instant registeredAt
+            PushPlatform platform
     ) implements PushDeviceCommand {
 
         public static RegisterPushDeviceCommand of(PlayerIdentifier playerId,
                                                    InstallationIdentifier installationId,
                                                    PushToken token,
-                                                   PushPlatform platform,
-                                                   Instant registeredAt) {
+                                                   PushPlatform platform) {
             return new RegisterPushDeviceCommand(
                     NotificationPreferenceIdentifier.of(playerId),
                     playerId,
                     installationId,
                     token,
-                    platform,
-                    registeredAt);
+                    platform);
         }
     }
 
@@ -44,18 +40,15 @@ public sealed interface PushDeviceCommand {
     record UnregisterPushDeviceCommand(
             @TargetAggregateIdentifier NotificationPreferenceIdentifier preferenceId,
             PlayerIdentifier playerId,
-            InstallationIdentifier installationId,
-            Instant unregisteredAt
+            InstallationIdentifier installationId
     ) implements PushDeviceCommand {
 
         public static UnregisterPushDeviceCommand of(PlayerIdentifier playerId,
-                                                     InstallationIdentifier installationId,
-                                                     Instant unregisteredAt) {
+                                                     InstallationIdentifier installationId) {
             return new UnregisterPushDeviceCommand(
                     NotificationPreferenceIdentifier.of(playerId),
                     playerId,
-                    installationId,
-                    unregisteredAt);
+                    installationId);
         }
     }
 }

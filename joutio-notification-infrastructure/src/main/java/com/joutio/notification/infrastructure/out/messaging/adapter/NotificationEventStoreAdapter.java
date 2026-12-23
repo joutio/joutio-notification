@@ -1,7 +1,7 @@
 package com.joutio.notification.infrastructure.out.messaging.adapter;
 
+import com.joutio.notification.application.port.out.NotificationEventStorePort;
 import com.joutio.notification.domain.identifier.NotificationIdentifier;
-import com.joutio.notification.domain.port.out.NotificationEventStorePort;
 import org.axonframework.eventsourcing.eventstore.EventStore;
 import org.jmolecules.architecture.hexagonal.SecondaryAdapter;
 import org.springframework.stereotype.Component;

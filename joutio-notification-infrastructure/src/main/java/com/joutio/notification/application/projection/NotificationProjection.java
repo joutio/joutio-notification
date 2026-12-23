@@ -1,9 +1,9 @@
 package com.joutio.notification.application.projection;
 
+import com.joutio.notification.application.port.out.NotificationInboxRepositoryPort;
+import com.joutio.notification.application.port.out.NotificationRepositoryPort;
 import com.joutio.notification.application.service.NotificationInboxCounter;
 import com.joutio.notification.domain.event.NotificationEvent;
-import com.joutio.notification.domain.port.out.NotificationInboxRepositoryPort;
-import com.joutio.notification.domain.port.out.NotificationRepositoryPort;
 import com.joutio.notification.domain.query.Notification;
 import com.joutio.notification.domain.query.NotificationQuery;
 import org.axonframework.config.ProcessingGroup;
@@ -17,8 +17,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Les notifications ({@code notification_entry}) construites depuis leurs faits, version = séquence de l'agrégat ; la
- * suppression purge la ligne. La notification entière est poussée à {@code GetNotificationQuery} (sa suppression termine la requête), puis la boîte du destinataire est
- * recomptée dans le même groupe ordonné.
+ * suppression purge la ligne. Chaque notification créée est poussée à {@code WatchNotificationsQuery} (toasts du BFF),
+ * puis la boîte du destinataire est recomptée dans le même groupe ordonné.
  */
 @Component
 @ProcessingGroup("notification-projection")
@@ -49,7 +49,7 @@ public class NotificationProjection {
                         query -> query.recipientId().equals(created.recipientId()),
                         created);
             }
-            case NotificationEvent.NotificationDeletedEvent deleted -> delete(deleted);
+            case NotificationEvent.NotificationDeletedEvent deleted -> notifications.delete(deleted.notificationId());
             default -> notifications.find(event.notificationId())
                     .ifPresent(notification -> save(notification.apply(event, sequence)));
         }
@@ -58,17 +58,6 @@ public class NotificationProjection {
 
     private void save(Notification notification) {
         notifications.save(notification);
-        emitter.emit(NotificationQuery.GetNotificationQuery.class,
-                query -> query.recipientId().equals(notification.recipientId())
-                        && query.notificationId().equals(notification.notificationId()),
-                notification);
-    }
-
-    private void delete(NotificationEvent.NotificationDeletedEvent deleted) {
-        notifications.delete(deleted.notificationId());
-        emitter.complete(NotificationQuery.GetNotificationQuery.class,
-                query -> query.recipientId().equals(deleted.recipientId())
-                        && query.notificationId().equals(deleted.notificationId()));
     }
 
     @ResetHandler

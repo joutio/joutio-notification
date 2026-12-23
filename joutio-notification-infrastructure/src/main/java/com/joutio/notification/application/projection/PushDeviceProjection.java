@@ -1,8 +1,8 @@
 package com.joutio.notification.application.projection;
 
+import com.joutio.notification.application.port.out.PushDeviceRepositoryPort;
 import com.joutio.notification.domain.event.PushDeviceEvent;
 import com.joutio.notification.domain.model.PushDevice;
-import com.joutio.notification.domain.port.out.PushDeviceRepositoryPort;
 import org.axonframework.config.ProcessingGroup;
 import org.axonframework.eventhandling.EventHandler;
 import org.axonframework.eventhandling.ResetHandler;

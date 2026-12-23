@@ -1,7 +1,7 @@
 package com.joutio.notification.application.service;
 
+import com.joutio.notification.application.port.out.NotificationRepositoryPort;
 import com.joutio.notification.domain.command.NotificationCommand;
-import com.joutio.notification.domain.port.out.NotificationRepositoryPort;
 import com.joutio.notification.domain.query.Notification;
 import org.axonframework.commandhandling.CommandHandler;
 import org.axonframework.commandhandling.gateway.CommandGateway;
@@ -29,8 +29,7 @@ public class NotificationCommandService {
         for (Notification notification : notifications.findUnread(command.recipientId())) {
             commands.send(new NotificationCommand.MarkNotificationReadCommand(
                     notification.notificationId(),
-                    command.recipientId(),
-                    command.readAt()));
+                    command.recipientId()));
         }
     }
 
@@ -39,8 +38,7 @@ public class NotificationCommandService {
         for (Notification notification : notifications.findByRecipient(command.recipientId())) {
             commands.send(new NotificationCommand.DeleteNotificationCommand(
                     notification.notificationId(),
-                    command.recipientId(),
-                    command.deletedAt()));
+                    command.recipientId()));
         }
     }
 }

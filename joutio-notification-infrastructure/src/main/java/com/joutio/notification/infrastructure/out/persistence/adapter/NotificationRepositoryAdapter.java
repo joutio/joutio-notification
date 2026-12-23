@@ -8,6 +8,7 @@ import com.joutio.microservice.core.infrastructure.in.api.request.FilterRequest;
 import com.joutio.microservice.core.infrastructure.in.api.request.SearchRequest;
 import com.joutio.microservice.core.infrastructure.in.api.request.SortRequest;
 import com.joutio.microservice.core.infrastructure.in.api.response.SearchResponse;
+import com.joutio.notification.application.port.out.NotificationRepositoryPort;
 import com.joutio.notification.domain.identifier.GameIdentifier;
 import com.joutio.notification.domain.identifier.NotificationIdentifier;
 import com.joutio.notification.domain.identifier.NotificationSourceIdentifier;
@@ -15,7 +16,6 @@ import com.joutio.notification.domain.identifier.PlayerIdentifier;
 import com.joutio.notification.domain.identifier.TopicIdentifier;
 import com.joutio.notification.domain.model.NotificationType;
 import com.joutio.notification.domain.model.TopicUnpublishReason;
-import com.joutio.notification.domain.port.out.NotificationRepositoryPort;
 import com.joutio.notification.domain.query.Notification;
 import com.joutio.notification.infrastructure.out.persistence.entity.NotificationJpaEntity;
 import com.joutio.notification.infrastructure.out.persistence.repository.NotificationJpaRepository;
@@ -93,7 +93,7 @@ public class NotificationRepositoryAdapter implements NotificationRepositoryPort
         if (sorts == null || sorts.isEmpty()) {
             sorts = List.of(NEWEST_FIRST);
         }
-        SearchRequest scoped = new SearchRequest(filters, sorts, request.page());
+        SearchRequest scoped = new SearchRequest(request.query(), filters, sorts, request.page());
         return search.findAll(scoped).map(NotificationRepositoryAdapter::toNotification);
     }
 

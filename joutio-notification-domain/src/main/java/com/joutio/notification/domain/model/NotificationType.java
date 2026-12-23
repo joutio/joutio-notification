@@ -7,12 +7,12 @@ import org.jspecify.annotations.Nullable;
 public enum NotificationType {
     /** Un joueur suit le destinataire. */
     FOLLOW,
-    /** Défi reçu : invitation à une salle {@code INVITED} (source = la salle). */
+    /** Défi reçu : invitation à répondre (source = le défi). */
     CHALLENGE_RECEIVED,
-    /** Défi nominatif refusé par l'invité. */
+    /** Défi nominatif refusé par l'adversaire (source = le défi). */
     CHALLENGE_DECLINED,
-    /** Salle acceptée : la partie existe (lien vers l'arène une fois la salle purgée). */
-    ROOM_ACCEPTED,
+    /** Défi accepté (source = la salle qu'il ouvre) : lien vers l'arène une fois la partie créée. */
+    CHALLENGE_ACCEPTED,
     /** Relance (« wizz ») : un joueur présent appelle son adversaire absent ; une seule entrée par salle. */
     WIZZ,
     /** Signalement d'une question d'un sujet du destinataire, anonyme. */
@@ -27,7 +27,7 @@ public enum NotificationType {
         return switch (this) {
             case FOLLOW -> NotificationCategory.FOLLOW;
             case CHALLENGE_RECEIVED -> challengeCategory(gameId);
-            case CHALLENGE_DECLINED, ROOM_ACCEPTED, WIZZ -> NotificationCategory.ROOM;
+            case CHALLENGE_DECLINED, CHALLENGE_ACCEPTED, WIZZ -> NotificationCategory.ROOM;
             case QUESTION_REPORTED, TOPIC_UNPUBLISHED -> NotificationCategory.QUESTION;
             case ACCOUNT_SUSPENDED -> NotificationCategory.ACCOUNT;
         };

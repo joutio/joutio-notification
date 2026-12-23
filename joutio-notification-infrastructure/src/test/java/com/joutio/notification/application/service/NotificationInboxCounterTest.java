@@ -1,8 +1,8 @@
 package com.joutio.notification.application.service;
 
+import com.joutio.notification.application.port.out.NotificationInboxRepositoryPort;
+import com.joutio.notification.application.port.out.NotificationRepositoryPort;
 import com.joutio.notification.domain.identifier.PlayerIdentifier;
-import com.joutio.notification.domain.port.out.NotificationInboxRepositoryPort;
-import com.joutio.notification.domain.port.out.NotificationRepositoryPort;
 import com.joutio.notification.domain.query.NotificationInbox;
 import org.axonframework.queryhandling.QueryUpdateEmitter;
 import org.junit.jupiter.api.Test;
@@ -10,13 +10,12 @@ import org.junit.jupiter.api.Test;
 import java.time.Instant;
 import java.util.Optional;
 
-import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
 class NotificationInboxCounterTest {
 

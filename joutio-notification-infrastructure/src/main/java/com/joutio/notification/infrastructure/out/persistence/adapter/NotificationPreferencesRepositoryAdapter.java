@@ -1,9 +1,9 @@
 package com.joutio.notification.infrastructure.out.persistence.adapter;
 
+import com.joutio.notification.application.port.out.NotificationPreferencesRepositoryPort;
 import com.joutio.notification.domain.identifier.PlayerIdentifier;
 import com.joutio.notification.domain.model.DisabledCategories;
 import com.joutio.notification.domain.model.NotificationCategory;
-import com.joutio.notification.domain.port.out.NotificationPreferencesRepositoryPort;
 import com.joutio.notification.domain.query.NotificationPreferences;
 import com.joutio.notification.infrastructure.out.persistence.entity.NotificationPreferencesJpaEntity;
 import com.joutio.notification.infrastructure.out.persistence.repository.NotificationPreferencesJpaRepository;

@@ -1,7 +1,6 @@
 package com.joutio.notification.domain.query;
 
 import com.joutio.microservice.core.infrastructure.in.api.request.SearchRequest;
-import com.joutio.notification.domain.identifier.NotificationIdentifier;
 import com.joutio.notification.domain.identifier.PlayerIdentifier;
 
 /** Les lectures de notification. */
@@ -14,13 +13,6 @@ public interface NotificationQuery {
     record SearchNotificationsQuery(PlayerIdentifier recipientId, SearchRequest request) implements NotificationQuery {
     }
 
-    /**
-     * Une notification ({@link Notification}, {@code null} si elle n'existe pas ou plus, ou n'est pas à ce joueur), puis sa valeur à chaque changement. Clé de la ressource : {@code <destinataire>:<notification>}.
-     */
-    record GetNotificationQuery(PlayerIdentifier recipientId, NotificationIdentifier notificationId)
-            implements NotificationQuery {
-    }
-
     /** La boîte ({@link NotificationInbox}, vide à la version -1), puis sa valeur à chaque changement. */
     record GetNotificationInboxQuery(PlayerIdentifier recipientId) implements NotificationQuery {
     }
@@ -30,9 +22,16 @@ public interface NotificationQuery {
     }
 
     /**
+     * Veille des préférences d'un joueur, pour le fil du BFF : aucune valeur initiale (le handler renvoie
+     * {@code null}), puis ses {@link NotificationPreferences} à chaque changement.
+     */
+    record WatchNotificationPreferencesQuery(PlayerIdentifier playerId) implements NotificationQuery {
+    }
+
+    /**
      * Surveillance des créations de notification d'un joueur : aucune valeur initiale (le handler renvoie
-     * {@code null}), puis chaque {@code NotificationCreatedEvent} du destinataire. Le BFF la relaie vers
-     * {@code /topic/notifications/{userId}} pour les toasts.
+     * {@code null}), puis chaque {@code NotificationCreatedEvent} du destinataire. Le BFF pousse la notification assemblée sur
+     * {@code /user/queue/notifications} pour les toasts.
      */
     record WatchNotificationsQuery(PlayerIdentifier recipientId) implements NotificationQuery {
     }

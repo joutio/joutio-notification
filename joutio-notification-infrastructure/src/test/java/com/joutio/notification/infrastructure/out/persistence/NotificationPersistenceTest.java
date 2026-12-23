@@ -133,12 +133,12 @@ class NotificationPersistenceTest {
         assertThat(notifications.findBySource(new NotificationSourceIdentifier("topic-1"), NotificationType.TOPIC_UNPUBLISHED))
                 .hasSize(3);
 
-        SearchResponse<Notification> all = notifications.search(BOB, new SearchRequest(null, null, new PageRequest(0, 10)));
+        SearchResponse<Notification> all = notifications.search(BOB, SearchRequest.of(null, null, new PageRequest(0, 10)));
         assertThat(all.content()).containsExactly(newer, older);
 
         FilterRequest unread = new FilterRequest("unread", FilterOperator.EQUALS, true, null, null);
         SearchResponse<Notification> unreadOnly =
-                notifications.search(BOB, new SearchRequest(List.of(unread), null, new PageRequest(0, 10)));
+                notifications.search(BOB, SearchRequest.of(List.of(unread), null, new PageRequest(0, 10)));
         assertThat(unreadOnly.content()).containsExactly(older);
     }
 

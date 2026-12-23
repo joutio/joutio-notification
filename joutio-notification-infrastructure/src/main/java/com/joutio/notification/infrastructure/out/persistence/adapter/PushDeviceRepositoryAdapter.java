@@ -1,11 +1,11 @@
 package com.joutio.notification.infrastructure.out.persistence.adapter;
 
+import com.joutio.notification.application.port.out.PushDeviceRepositoryPort;
 import com.joutio.notification.domain.identifier.InstallationIdentifier;
 import com.joutio.notification.domain.identifier.PlayerIdentifier;
 import com.joutio.notification.domain.model.PushDevice;
 import com.joutio.notification.domain.model.PushPlatform;
 import com.joutio.notification.domain.model.PushToken;
-import com.joutio.notification.domain.port.out.PushDeviceRepositoryPort;
 import com.joutio.notification.infrastructure.out.persistence.entity.PushDeviceJpaEntity;
 import com.joutio.notification.infrastructure.out.persistence.repository.PushDeviceJpaRepository;
 import org.jmolecules.architecture.hexagonal.SecondaryAdapter;

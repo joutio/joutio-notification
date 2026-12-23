@@ -1,10 +1,10 @@
 package com.joutio.notification.application.handler.query;
 
 import com.joutio.microservice.core.infrastructure.in.api.response.SearchResponse;
+import com.joutio.notification.application.port.out.NotificationInboxRepositoryPort;
+import com.joutio.notification.application.port.out.NotificationPreferencesRepositoryPort;
+import com.joutio.notification.application.port.out.NotificationRepositoryPort;
 import com.joutio.notification.domain.event.NotificationEvent.NotificationCreatedEvent;
-import com.joutio.notification.domain.port.out.NotificationInboxRepositoryPort;
-import com.joutio.notification.domain.port.out.NotificationPreferencesRepositoryPort;
-import com.joutio.notification.domain.port.out.NotificationRepositoryPort;
 import com.joutio.notification.domain.query.Notification;
 import com.joutio.notification.domain.query.NotificationInbox;
 import com.joutio.notification.domain.query.NotificationPreferences;
@@ -33,14 +33,6 @@ public class NotificationQueryHandler {
         return notifications.search(query.recipientId(), query.request());
     }
 
-    /** La notification telle que stockée, seulement pour son destinataire. */
-    @QueryHandler
-    public @Nullable Notification handle(NotificationQuery.GetNotificationQuery query) {
-        return notifications.find(query.notificationId())
-                .filter(notification -> notification.recipientId().equals(query.recipientId()))
-                .orElse(null);
-    }
-
     @QueryHandler
     public NotificationInbox handle(NotificationQuery.GetNotificationInboxQuery query) {
         return inboxes.find(query.recipientId())
@@ -51,6 +43,12 @@ public class NotificationQueryHandler {
     public NotificationPreferences handle(NotificationQuery.GetNotificationPreferencesQuery query) {
         return preferences.find(query.playerId())
                 .orElseGet(() -> NotificationPreferences.initial(query.playerId()));
+    }
+
+    /** Veille des préférences : aucune valeur initiale, chaque changement est poussé par la projection. */
+    @QueryHandler
+    public @Nullable NotificationPreferences handle(NotificationQuery.WatchNotificationPreferencesQuery query) {
+        return null;
     }
 
     /** Surveillance des créations : aucune valeur initiale, seules les notifications suivantes sont poussées. */

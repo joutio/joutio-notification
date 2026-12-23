@@ -1,4 +1,4 @@
-package com.joutio.notification.domain.aggregate;
+package com.joutio.notification.application.aggregate;
 
 import com.joutio.notification.domain.command.NotificationCommand;
 import com.joutio.notification.domain.event.NotificationEvent;
@@ -48,7 +48,7 @@ class NotificationAggregateTest {
 
     @Test
     void create_emitsTheFact() {
-        fixture.givenNoPriorActivity()
+        fixture.givenCurrentTime(CREATED_AT)
                 .when(new NotificationCommand.CreateNotificationCommand(
                         ID,
                         RECIPIENT,
@@ -58,8 +58,7 @@ class NotificationAggregateTest {
                         null,
                         null,
                         null,
-                        EXPIRES_AT,
-                        CREATED_AT))
+                        EXPIRES_AT))
                 .expectEvents(created());
     }
 
@@ -69,7 +68,7 @@ class NotificationAggregateTest {
                 NotificationType.QUESTION_REPORTED,
                 new NotificationSourceIdentifier("report-1"),
                 RECIPIENT);
-        fixture.givenNoPriorActivity()
+        fixture.givenCurrentTime(CREATED_AT)
                 .when(new NotificationCommand.CreateNotificationCommand(
                         reportId,
                         RECIPIENT,
@@ -79,86 +78,58 @@ class NotificationAggregateTest {
                         null,
                         null,
                         null,
-                        null,
-                        CREATED_AT))
+                        null))
                 .expectException(NotificationProblems.AnonymousNotificationActorProblem.class);
     }
 
     @Test
     void markRead_byRecipient_once() {
-        fixture.given(created())
-                .when(new NotificationCommand.MarkNotificationReadCommand(ID, RECIPIENT, LATER))
+        fixture.givenCurrentTime(LATER).andGiven(created())
+                .when(new NotificationCommand.MarkNotificationReadCommand(ID, RECIPIENT))
                 .expectEvents(new NotificationEvent.NotificationReadEvent(ID, RECIPIENT, LATER));
     }
 
     @Test
     void markRead_alreadyRead_emitsNothing() {
-        fixture.given(created(), new NotificationEvent.NotificationReadEvent(ID, RECIPIENT, LATER))
-                .when(new NotificationCommand.MarkNotificationReadCommand(ID, RECIPIENT, LATER))
+        fixture.givenCurrentTime(LATER).andGiven(created(), new NotificationEvent.NotificationReadEvent(ID, RECIPIENT, LATER))
+                .when(new NotificationCommand.MarkNotificationReadCommand(ID, RECIPIENT))
                 .expectNoEvents();
     }
 
     @Test
     void markRead_byAnotherPlayer_isRefused() {
-        fixture.given(created())
-                .when(new NotificationCommand.MarkNotificationReadCommand(ID, STRANGER, LATER))
+        fixture.givenCurrentTime(LATER).andGiven(created())
+                .when(new NotificationCommand.MarkNotificationReadCommand(ID, STRANGER))
                 .expectException(NotificationProblems.NotNotificationRecipientProblem.class);
     }
 
     @Test
-    void markUnread_afterRead() {
-        fixture.given(created(), new NotificationEvent.NotificationReadEvent(ID, RECIPIENT, LATER))
-                .when(new NotificationCommand.MarkNotificationUnreadCommand(ID, RECIPIENT, LATER))
-                .expectEvents(new NotificationEvent.NotificationUnreadEvent(ID, RECIPIENT, LATER));
-    }
-
-    @Test
-    void markUnread_whenUnread_emitsNothing() {
-        fixture.given(created())
-                .when(new NotificationCommand.MarkNotificationUnreadCommand(ID, RECIPIENT, LATER))
-                .expectNoEvents();
-    }
-
-    @Test
     void expire_beforeItsDeadline() {
-        fixture.given(created())
-                .when(new NotificationCommand.ExpireNotificationCommand(ID, LATER))
+        fixture.givenCurrentTime(LATER).andGiven(created())
+                .when(new NotificationCommand.ExpireNotificationCommand(ID))
                 .expectEvents(new NotificationEvent.NotificationExpiredEvent(ID, RECIPIENT, LATER));
     }
 
     @Test
-    void expire_alreadyExpiredAtThatDate_emitsNothing() {
-        fixture.given(created(), new NotificationEvent.NotificationExpiredEvent(ID, RECIPIENT, LATER))
-                .when(new NotificationCommand.ExpireNotificationCommand(ID, EXPIRES_AT))
-                .expectNoEvents();
-    }
-
-    @Test
-    void attachGame_once() {
-        fixture.given(created())
-                .when(new NotificationCommand.AttachNotificationGameCommand(ID, GAME))
-                .expectEvents(new NotificationEvent.NotificationGameAttachedEvent(ID, RECIPIENT, GAME));
-    }
-
-    @Test
-    void attachGame_sameGame_emitsNothing() {
-        fixture.given(created(), new NotificationEvent.NotificationGameAttachedEvent(ID, RECIPIENT, GAME))
-                .when(new NotificationCommand.AttachNotificationGameCommand(ID, GAME))
+    void expire_alreadyExpired_emitsNothing() {
+        fixture.givenCurrentTime(EXPIRES_AT)
+                .andGiven(created(), new NotificationEvent.NotificationExpiredEvent(ID, RECIPIENT, LATER))
+                .when(new NotificationCommand.ExpireNotificationCommand(ID))
                 .expectNoEvents();
     }
 
     @Test
     void delete_byRecipient_marksDeleted() {
-        fixture.given(created())
-                .when(new NotificationCommand.DeleteNotificationCommand(ID, RECIPIENT, LATER))
+        fixture.givenCurrentTime(LATER).andGiven(created())
+                .when(new NotificationCommand.DeleteNotificationCommand(ID, RECIPIENT))
                 .expectEvents(new NotificationEvent.NotificationDeletedEvent(ID, RECIPIENT, LATER))
                 .expectMarkedDeleted();
     }
 
     @Test
     void delete_byAnotherPlayer_isRefused() {
-        fixture.given(created())
-                .when(new NotificationCommand.DeleteNotificationCommand(ID, STRANGER, LATER))
+        fixture.givenCurrentTime(LATER).andGiven(created())
+                .when(new NotificationCommand.DeleteNotificationCommand(ID, STRANGER))
                 .expectException(NotificationProblems.NotNotificationRecipientProblem.class);
     }
 }

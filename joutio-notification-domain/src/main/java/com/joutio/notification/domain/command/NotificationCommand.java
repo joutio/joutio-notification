@@ -14,7 +14,7 @@ import org.jspecify.annotations.Nullable;
 
 import java.time.Instant;
 
-/** Les notifications d'un joueur. Chaque commande porte son instant, préparé par l'appelant. */
+/** Les notifications d'un joueur. Sans instant : le handler le fixe. */
 public sealed interface NotificationCommand {
 
     /** Crée une notification (ingestion) ; un type anonyme ne porte jamais d'acteur. */
@@ -28,8 +28,7 @@ public sealed interface NotificationCommand {
             @Nullable TopicIdentifier topicId,
             @Nullable GameIdentifier gameId,
             @Nullable TopicUnpublishReason topicUnpublishReason,
-            @Nullable Instant expiresAt,
-            Instant createdAt
+            @Nullable Instant expiresAt
     ) implements NotificationCommand {
     }
 
@@ -37,17 +36,7 @@ public sealed interface NotificationCommand {
     @Command
     record MarkNotificationReadCommand(
             @TargetAggregateIdentifier NotificationIdentifier notificationId,
-            PlayerIdentifier requestedBy,
-            Instant readAt
-    ) implements NotificationCommand {
-    }
-
-    /** Le destinataire repasse sa notification en non lue. */
-    @Command
-    record MarkNotificationUnreadCommand(
-            @TargetAggregateIdentifier NotificationIdentifier notificationId,
-            PlayerIdentifier requestedBy,
-            Instant unreadAt
+            PlayerIdentifier requestedBy
     ) implements NotificationCommand {
     }
 
@@ -55,40 +44,28 @@ public sealed interface NotificationCommand {
     @Command
     record DeleteNotificationCommand(
             @TargetAggregateIdentifier NotificationIdentifier notificationId,
-            PlayerIdentifier requestedBy,
-            Instant deletedAt
+            PlayerIdentifier requestedBy
     ) implements NotificationCommand {
     }
 
-    /** L'action de la notification n'est plus possible à {@code expiredAt} (ingestion). */
+    /** L'action de la notification n'est plus possible (ingestion) ; sans effet si son échéance est déjà passée. */
     @Command
     record ExpireNotificationCommand(
-            @TargetAggregateIdentifier NotificationIdentifier notificationId,
-            Instant expiredAt
-    ) implements NotificationCommand {
-    }
-
-    /** Rattache la partie créée depuis la salle acceptée (ingestion). */
-    @Command
-    record AttachNotificationGameCommand(
-            @TargetAggregateIdentifier NotificationIdentifier notificationId,
-            GameIdentifier gameId
+            @TargetAggregateIdentifier NotificationIdentifier notificationId
     ) implements NotificationCommand {
     }
 
     /** Le joueur lit toutes ses notifications non lues : une commande par notification. */
     @Command
     record MarkAllNotificationsReadCommand(
-            PlayerIdentifier recipientId,
-            Instant readAt
+            PlayerIdentifier recipientId
     ) implements NotificationCommand {
     }
 
     /** Le joueur supprime toutes ses notifications : une commande par notification. */
     @Command
     record DeleteAllNotificationsCommand(
-            PlayerIdentifier recipientId,
-            Instant deletedAt
+            PlayerIdentifier recipientId
     ) implements NotificationCommand {
     }
 }

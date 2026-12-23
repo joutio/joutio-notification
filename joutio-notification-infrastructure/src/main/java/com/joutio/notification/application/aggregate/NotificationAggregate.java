@@ -1,12 +1,12 @@
-package com.joutio.notification.domain.aggregate;
+package com.joutio.notification.application.aggregate;
 
 import com.joutio.notification.domain.command.NotificationCommand;
 import com.joutio.notification.domain.event.NotificationEvent;
 import com.joutio.notification.domain.exception.NotificationProblems;
-import com.joutio.notification.domain.identifier.GameIdentifier;
 import com.joutio.notification.domain.identifier.NotificationIdentifier;
 import com.joutio.notification.domain.identifier.PlayerIdentifier;
 import org.axonframework.commandhandling.CommandHandler;
+import org.axonframework.eventhandling.GenericEventMessage;
 import org.axonframework.eventsourcing.EventSourcingHandler;
 import org.axonframework.modelling.command.AggregateIdentifier;
 import org.axonframework.modelling.command.AggregateLifecycle;
@@ -29,7 +29,6 @@ public class NotificationAggregate implements AggregateRoot<NotificationAggregat
     private PlayerIdentifier recipientId;
     private boolean read;
     private @Nullable Instant expiresAt;
-    private @Nullable GameIdentifier gameId;
 
     protected NotificationAggregate() {
     }
@@ -49,7 +48,7 @@ public class NotificationAggregate implements AggregateRoot<NotificationAggregat
                 command.gameId(),
                 command.topicUnpublishReason(),
                 command.expiresAt(),
-                command.createdAt()));
+                GenericEventMessage.clock.instant()));
     }
 
     @Override
@@ -66,42 +65,20 @@ public class NotificationAggregate implements AggregateRoot<NotificationAggregat
         AggregateLifecycle.apply(new NotificationEvent.NotificationReadEvent(
                 notificationId,
                 recipientId,
-                command.readAt()));
+                GenericEventMessage.clock.instant()));
     }
 
-    @CommandHandler
-    public void handle(NotificationCommand.MarkNotificationUnreadCommand command) {
-        requireRecipient(command.requestedBy());
-        if (!read) {
-            return;
-        }
-        AggregateLifecycle.apply(new NotificationEvent.NotificationUnreadEvent(
-                notificationId,
-                recipientId,
-                command.unreadAt()));
-    }
-
-    /** Sans effet si l'action avait déjà expiré à cette date. */
+    /** Sans effet si l'action avait déjà atteint son échéance. */
     @CommandHandler
     public void handle(NotificationCommand.ExpireNotificationCommand command) {
-        if (expiresAt != null && !expiresAt.isAfter(command.expiredAt())) {
+        Instant expiredAt = GenericEventMessage.clock.instant();
+        if (expiresAt != null && !expiresAt.isAfter(expiredAt)) {
             return;
         }
         AggregateLifecycle.apply(new NotificationEvent.NotificationExpiredEvent(
                 notificationId,
                 recipientId,
-                command.expiredAt()));
-    }
-
-    @CommandHandler
-    public void handle(NotificationCommand.AttachNotificationGameCommand command) {
-        if (command.gameId().equals(gameId)) {
-            return;
-        }
-        AggregateLifecycle.apply(new NotificationEvent.NotificationGameAttachedEvent(
-                notificationId,
-                recipientId,
-                command.gameId()));
+                expiredAt));
     }
 
     @CommandHandler
@@ -110,7 +87,7 @@ public class NotificationAggregate implements AggregateRoot<NotificationAggregat
         AggregateLifecycle.apply(new NotificationEvent.NotificationDeletedEvent(
                 notificationId,
                 recipientId,
-                command.deletedAt()));
+                GenericEventMessage.clock.instant()));
     }
 
     private void requireRecipient(PlayerIdentifier requestedBy) {
@@ -124,7 +101,6 @@ public class NotificationAggregate implements AggregateRoot<NotificationAggregat
         this.notificationId = event.notificationId();
         this.recipientId = event.recipientId();
         this.expiresAt = event.expiresAt();
-        this.gameId = event.gameId();
     }
 
     @EventSourcingHandler
@@ -133,18 +109,8 @@ public class NotificationAggregate implements AggregateRoot<NotificationAggregat
     }
 
     @EventSourcingHandler
-    void on(NotificationEvent.NotificationUnreadEvent event) {
-        this.read = false;
-    }
-
-    @EventSourcingHandler
     void on(NotificationEvent.NotificationExpiredEvent event) {
         this.expiresAt = event.expiredAt();
-    }
-
-    @EventSourcingHandler
-    void on(NotificationEvent.NotificationGameAttachedEvent event) {
-        this.gameId = event.gameId();
     }
 
     @EventSourcingHandler

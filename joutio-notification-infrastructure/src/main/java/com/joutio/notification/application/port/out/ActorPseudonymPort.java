@@ -1,4 +1,4 @@
-package com.joutio.notification.domain.port.out;
+package com.joutio.notification.application.port.out;
 
 import com.joutio.notification.domain.identifier.PlayerIdentifier;
 import com.joutio.notification.domain.model.ActorPseudonym;

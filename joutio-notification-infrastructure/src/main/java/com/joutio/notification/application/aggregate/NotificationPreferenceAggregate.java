@@ -1,4 +1,4 @@
-package com.joutio.notification.domain.aggregate;
+package com.joutio.notification.application.aggregate;
 
 import com.joutio.notification.domain.command.NotificationPreferenceCommand;
 import com.joutio.notification.domain.command.PushDeviceCommand;
@@ -10,13 +10,14 @@ import com.joutio.notification.domain.model.DisabledCategories;
 import com.joutio.notification.domain.model.NotificationCategory;
 import com.joutio.notification.domain.model.PushDevices;
 import org.axonframework.commandhandling.CommandHandler;
+import org.axonframework.eventhandling.GenericEventMessage;
 import org.axonframework.eventsourcing.EventSourcingHandler;
+import org.axonframework.modelling.command.AggregateCreationPolicy;
 import org.axonframework.modelling.command.AggregateIdentifier;
 import org.axonframework.modelling.command.AggregateLifecycle;
+import org.axonframework.modelling.command.CreationPolicy;
 import org.axonframework.spring.stereotype.Aggregate;
 import org.jmolecules.ddd.types.AggregateRoot;
-import org.axonframework.modelling.command.AggregateCreationPolicy;
-import org.axonframework.modelling.command.CreationPolicy;
 
 /**
  * Les préférences de notification d'un joueur : toutes les catégories sont actives tant qu'il ne les coupe pas, et
@@ -53,7 +54,7 @@ public class NotificationPreferenceAggregate
         AggregateLifecycle.apply(new NotificationPreferenceEvent.NotificationCategoryDisabledEvent(
                 command.playerId(),
                 category,
-                command.disabledAt()));
+                GenericEventMessage.clock.instant()));
     }
 
     /** Une catégorie jamais coupée est déjà active : rien à faire. */
@@ -66,7 +67,7 @@ public class NotificationPreferenceAggregate
         AggregateLifecycle.apply(new NotificationPreferenceEvent.NotificationCategoryEnabledEvent(
                 command.playerId(),
                 command.category(),
-                command.enabledAt()));
+                GenericEventMessage.clock.instant()));
     }
 
     @CommandHandler
@@ -80,7 +81,7 @@ public class NotificationPreferenceAggregate
                 command.installationId(),
                 command.token(),
                 command.platform(),
-                command.registeredAt()));
+                GenericEventMessage.clock.instant()));
     }
 
     @CommandHandler
@@ -92,7 +93,7 @@ public class NotificationPreferenceAggregate
         AggregateLifecycle.apply(new PushDeviceEvent.PushDeviceUnregisteredEvent(
                 command.playerId(),
                 command.installationId(),
-                command.unregisteredAt()));
+                GenericEventMessage.clock.instant()));
     }
 
     @EventSourcingHandler

@@ -1,5 +1,6 @@
 package com.joutio.notification.infrastructure.out.persistence.adapter;
 
+import com.joutio.notification.application.port.out.PushDeliveryRepositoryPort;
 import com.joutio.notification.domain.identifier.GameIdentifier;
 import com.joutio.notification.domain.identifier.InstallationIdentifier;
 import com.joutio.notification.domain.identifier.NotificationIdentifier;
@@ -9,7 +10,6 @@ import com.joutio.notification.domain.identifier.PushDeliveryIdentifier;
 import com.joutio.notification.domain.model.NotificationType;
 import com.joutio.notification.domain.model.PushDelivery;
 import com.joutio.notification.domain.model.PushToken;
-import com.joutio.notification.domain.port.out.PushDeliveryRepositoryPort;
 import com.joutio.notification.infrastructure.out.persistence.entity.PushDeliveryJpaEntity;
 import com.joutio.notification.infrastructure.out.persistence.repository.PushDeliveryJpaRepository;
 import org.jmolecules.architecture.hexagonal.SecondaryAdapter;

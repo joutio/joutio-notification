@@ -1,11 +1,11 @@
 package com.joutio.notification.application.service;
 
+import com.joutio.notification.application.port.out.NotificationRepositoryPort;
 import com.joutio.notification.domain.command.NotificationCommand;
 import com.joutio.notification.domain.identifier.NotificationIdentifier;
 import com.joutio.notification.domain.identifier.NotificationSourceIdentifier;
 import com.joutio.notification.domain.identifier.PlayerIdentifier;
 import com.joutio.notification.domain.model.NotificationType;
-import com.joutio.notification.domain.port.out.NotificationRepositoryPort;
 import com.joutio.notification.domain.query.Notification;
 import org.axonframework.commandhandling.gateway.CommandGateway;
 import org.junit.jupiter.api.Test;
@@ -13,10 +13,7 @@ import org.junit.jupiter.api.Test;
 import java.time.Instant;
 import java.util.List;
 
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -46,12 +43,11 @@ class NotificationCommandServiceTest {
                 AT,
                 0)));
 
-        service.handle(new NotificationCommand.MarkAllNotificationsReadCommand(BOB, AT));
+        service.handle(new NotificationCommand.MarkAllNotificationsReadCommand(BOB));
 
         verify(commands).send(new NotificationCommand.MarkNotificationReadCommand(
                 new NotificationIdentifier("n1"),
-                BOB,
-                AT));
+                BOB));
     }
 
     @Test
@@ -70,11 +66,10 @@ class NotificationCommandServiceTest {
                 AT,
                 0)));
 
-        service.handle(new NotificationCommand.DeleteAllNotificationsCommand(BOB, AT));
+        service.handle(new NotificationCommand.DeleteAllNotificationsCommand(BOB));
 
         verify(commands).send(new NotificationCommand.DeleteNotificationCommand(
                 new NotificationIdentifier("n1"),
-                BOB,
-                AT));
+                BOB));
     }
 }

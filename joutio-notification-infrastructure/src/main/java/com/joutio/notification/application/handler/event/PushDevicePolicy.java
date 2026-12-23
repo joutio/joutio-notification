@@ -1,11 +1,11 @@
 package com.joutio.notification.application.handler.event;
 
 import com.joutio.identity.domain.event.UserEvent;
+import com.joutio.notification.application.port.out.PushDeviceRepositoryPort;
 import com.joutio.notification.domain.command.PushDeviceCommand.UnregisterPushDeviceCommand;
 import com.joutio.notification.domain.event.PushDeviceEvent;
 import com.joutio.notification.domain.identifier.PlayerIdentifier;
 import com.joutio.notification.domain.model.PushDevice;
-import com.joutio.notification.domain.port.out.PushDeviceRepositoryPort;
 import org.axonframework.commandhandling.gateway.CommandGateway;
 import org.axonframework.config.ProcessingGroup;
 import org.axonframework.eventhandling.DisallowReplay;
@@ -45,15 +45,13 @@ public class PushDevicePolicy {
         for (PushDevice device : devices.findByPlayer(player)) {
             commands.send(UnregisterPushDeviceCommand.of(
                     device.playerId(),
-                    device.installationId(),
-                    event.suspendedAt()));
+                    device.installationId()));
         }
     }
 
     private void unregister(PushDevice holder, PushDeviceEvent.PushDeviceRegisteredEvent event) {
         commands.send(UnregisterPushDeviceCommand.of(
                 holder.playerId(),
-                holder.installationId(),
-                event.registeredAt()));
+                holder.installationId()));
     }
 }

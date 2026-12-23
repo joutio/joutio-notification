@@ -2,11 +2,11 @@ package com.joutio.notification.infrastructure.out.push;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.joutio.notification.application.port.out.PushSenderPort;
 import com.joutio.notification.domain.model.NotificationType;
 import com.joutio.notification.domain.model.PushDelivery;
 import com.joutio.notification.domain.model.PushOutcome;
 import com.joutio.notification.domain.model.PushOutcomeStatus;
-import com.joutio.notification.domain.port.out.PushSenderPort;
 import org.jmolecules.architecture.hexagonal.SecondaryAdapter;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;

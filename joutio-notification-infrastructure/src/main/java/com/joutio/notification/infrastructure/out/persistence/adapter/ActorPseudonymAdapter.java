@@ -1,8 +1,8 @@
 package com.joutio.notification.infrastructure.out.persistence.adapter;
 
+import com.joutio.notification.application.port.out.ActorPseudonymPort;
 import com.joutio.notification.domain.identifier.PlayerIdentifier;
 import com.joutio.notification.domain.model.ActorPseudonym;
-import com.joutio.notification.domain.port.out.ActorPseudonymPort;
 import com.joutio.notification.infrastructure.out.persistence.entity.ActorPseudonymJpaEntity;
 import com.joutio.notification.infrastructure.out.persistence.repository.ActorPseudonymJpaRepository;
 import org.jmolecules.architecture.hexagonal.SecondaryAdapter;

@@ -1,8 +1,8 @@
 package com.joutio.notification.application.projection;
 
+import com.joutio.notification.application.port.out.ActorPseudonymPort;
 import com.joutio.notification.domain.identifier.PlayerIdentifier;
 import com.joutio.notification.domain.model.ActorPseudonym;
-import com.joutio.notification.domain.port.out.ActorPseudonymPort;
 import com.joutio.player.domain.event.PlayerProfileEvent;
 import org.axonframework.config.ProcessingGroup;
 import org.axonframework.eventhandling.EventHandler;

@@ -5,11 +5,16 @@ import com.joutio.identity.domain.identifier.UserIdentifier;
 import com.joutio.identity.domain.identifier.UserSuspensionIdentifier;
 import com.joutio.identity.domain.model.EmailAddress;
 import com.joutio.identity.domain.model.UserSuspensionReason;
+import com.joutio.matchmaking.domain.event.ChallengeEvent;
 import com.joutio.matchmaking.domain.event.RoomEvent;
+import com.joutio.matchmaking.domain.identifier.ChallengeIdentifier;
 import com.joutio.matchmaking.domain.identifier.RoomIdentifier;
+import com.joutio.matchmaking.domain.model.ChallengeCancelReason;
 import com.joutio.matchmaking.domain.model.RoomOrigin;
-import com.joutio.matchmaking.domain.model.RoomReminderStage;
-import com.joutio.matchmaking.domain.model.RoomStatus;
+import com.joutio.notification.application.port.out.ActorPseudonymPort;
+import com.joutio.notification.application.port.out.NotificationEventStorePort;
+import com.joutio.notification.application.port.out.NotificationPreferencesRepositoryPort;
+import com.joutio.notification.application.port.out.NotificationRepositoryPort;
 import com.joutio.notification.domain.command.NotificationCommand;
 import com.joutio.notification.domain.identifier.GameIdentifier;
 import com.joutio.notification.domain.identifier.NotificationIdentifier;
@@ -21,10 +26,6 @@ import com.joutio.notification.domain.model.DisabledCategories;
 import com.joutio.notification.domain.model.NotificationCategory;
 import com.joutio.notification.domain.model.NotificationType;
 import com.joutio.notification.domain.model.TopicUnpublishReason;
-import com.joutio.notification.domain.port.out.ActorPseudonymPort;
-import com.joutio.notification.domain.port.out.NotificationEventStorePort;
-import com.joutio.notification.domain.port.out.NotificationPreferencesRepositoryPort;
-import com.joutio.notification.domain.port.out.NotificationRepositoryPort;
 import com.joutio.notification.domain.query.Notification;
 import com.joutio.notification.domain.query.NotificationPreferences;
 import com.joutio.player.domain.event.PlayerFollowEvent;
@@ -49,8 +50,8 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
 class NotificationIngestionHandlerTest {
 
@@ -58,6 +59,14 @@ class NotificationIngestionHandlerTest {
     private static final PlayerIdentifier ALICE = new PlayerIdentifier("alice");
     private static final PlayerIdentifier BOB = new PlayerIdentifier("bob");
     private static final NotificationSourceIdentifier ROOM = new NotificationSourceIdentifier("room-1");
+    private static final NotificationSourceIdentifier CHALLENGE = new NotificationSourceIdentifier("challenge-1");
+    private static final ChallengeIdentifier CHALLENGE_ID = new ChallengeIdentifier("challenge-1");
+    private static final com.joutio.matchmaking.domain.identifier.PlayerIdentifier CHALLENGER =
+            new com.joutio.matchmaking.domain.identifier.PlayerIdentifier("alice");
+    private static final com.joutio.matchmaking.domain.identifier.PlayerIdentifier OPPONENT =
+            new com.joutio.matchmaking.domain.identifier.PlayerIdentifier("bob");
+    private static final com.joutio.matchmaking.domain.identifier.TopicIdentifier TOPIC =
+            new com.joutio.matchmaking.domain.identifier.TopicIdentifier("topic-1");
 
     private final CommandGateway commands = mock(CommandGateway.class);
     private final NotificationRepositoryPort notifications = mock(NotificationRepositoryPort.class);
@@ -82,12 +91,17 @@ class NotificationIngestionHandlerTest {
     }
 
     private static Notification notification(NotificationType type, PlayerIdentifier recipient) {
+        return notification(type, ROOM, recipient);
+    }
+
+    private static Notification notification(NotificationType type, NotificationSourceIdentifier source,
+                                             PlayerIdentifier recipient) {
         return new Notification(
-                NotificationIdentifier.of(type, ROOM, recipient),
+                NotificationIdentifier.of(type, source, recipient),
                 recipient,
                 type,
                 null,
-                ROOM,
+                source,
                 null,
                 null,
                 null,
@@ -97,18 +111,10 @@ class NotificationIngestionHandlerTest {
                 0);
     }
 
-    private static RoomEvent.RoomCreatedEvent challenge(com.joutio.matchmaking.domain.identifier.GameIdentifier sourceGame) {
-        return new RoomEvent.RoomCreatedEvent(
-                new RoomIdentifier("room-1"),
-                new com.joutio.matchmaking.domain.identifier.TopicIdentifier("topic-1"),
-                new com.joutio.matchmaking.domain.identifier.PlayerIdentifier("alice"),
-                new com.joutio.matchmaking.domain.identifier.PlayerIdentifier("bob"),
-                RoomOrigin.CHALLENGE,
-                null,
-                sourceGame,
-                RoomStatus.INVITED,
-                AT.plusSeconds(600),
-                AT);
+    private static ChallengeEvent.ChallengeIssuedEvent challenge(
+            com.joutio.matchmaking.domain.identifier.GameIdentifier sourceGame) {
+        return new ChallengeEvent.ChallengeIssuedEvent(CHALLENGE_ID, CHALLENGER, OPPONENT, TOPIC, sourceGame,
+                AT.plusSeconds(600), AT);
     }
 
     @Test
@@ -124,7 +130,6 @@ class NotificationIngestionHandlerTest {
         assertThat(command.recipientId()).isEqualTo(BOB);
         assertThat(command.type()).isEqualTo(NotificationType.FOLLOW);
         assertThat(command.actor()).isEqualTo(new ActorSnapshot(ALICE, new ActorPseudonym("Alice")));
-        assertThat(command.createdAt()).isEqualTo(AT);
     }
 
     @Test
@@ -244,14 +249,10 @@ class NotificationIngestionHandlerTest {
                 new RoomIdentifier("room-1"),
                 new com.joutio.matchmaking.domain.identifier.PlayerIdentifier("alice"),
                 new com.joutio.matchmaking.domain.identifier.PlayerIdentifier("bob"),
-                RoomReminderStage.PRESENCE,
-                new com.joutio.matchmaking.domain.identifier.TopicIdentifier("topic-1"),
-                null,
-                AT.plusSeconds(60),
                 AT,
                 AT.plusSeconds(30)));
 
-        verify(commands).send(new NotificationCommand.DeleteNotificationCommand(previous.notificationId(), BOB, AT));
+        verify(commands).send(new NotificationCommand.DeleteNotificationCommand(previous.notificationId(), BOB));
         ArgumentCaptor<Object> sent = ArgumentCaptor.forClass(Object.class);
         verify(commands, org.mockito.Mockito.times(2)).send(sent.capture());
         NotificationCommand.CreateNotificationCommand command =
@@ -274,25 +275,112 @@ class NotificationIngestionHandlerTest {
                 Set.of(),
                 AT));
 
-        verify(commands).send(new NotificationCommand.ExpireNotificationCommand(bobs.notificationId(), AT));
-        verify(commands, never()).send(new NotificationCommand.ExpireNotificationCommand(alices.notificationId(), AT));
+        verify(commands).send(new NotificationCommand.ExpireNotificationCommand(bobs.notificationId()));
+        verify(commands, never()).send(new NotificationCommand.ExpireNotificationCommand(alices.notificationId()));
     }
 
     @Test
-    void completed_attachesTheGameToTheAcceptance() {
-        Notification accepted = notification(NotificationType.ROOM_ACCEPTED, ALICE);
-        when(notifications.findBySource(ROOM, NotificationType.ROOM_ACCEPTED)).thenReturn(List.of(accepted));
+    void issuedChallenge_invitesTheOpponent_onTheChallenge() {
+        handler.on(challenge(null));
+
+        NotificationCommand.CreateNotificationCommand command = created();
+        assertThat(command.recipientId()).isEqualTo(BOB);
+        assertThat(command.type()).isEqualTo(NotificationType.CHALLENGE_RECEIVED);
+        assertThat(command.sourceId()).isEqualTo(CHALLENGE);
+        assertThat(command.actor()).isEqualTo(new ActorSnapshot(ALICE, null));
+    }
+
+    @Test
+    void challengeReminder_replacesThePreviousInvitation() {
+        Notification previous = notification(NotificationType.CHALLENGE_RECEIVED, CHALLENGE, BOB);
+        when(notifications.findBySource(CHALLENGE, NotificationType.CHALLENGE_RECEIVED)).thenReturn(List.of(previous));
+        Instant remindedAt = AT.plusSeconds(600);
+
+        handler.on(new ChallengeEvent.ChallengeRemindedEvent(CHALLENGE_ID, CHALLENGER, OPPONENT, TOPIC, null,
+                AT.plusSeconds(3600), remindedAt, remindedAt.plusSeconds(600)));
+
+        verify(commands).send(new NotificationCommand.DeleteNotificationCommand(previous.notificationId(), BOB));
+        ArgumentCaptor<Object> sent = ArgumentCaptor.forClass(Object.class);
+        verify(commands, org.mockito.Mockito.times(2)).send(sent.capture());
+        NotificationCommand.CreateNotificationCommand command =
+                (NotificationCommand.CreateNotificationCommand) sent.getAllValues().get(1);
+        assertThat(command.notificationId()).isEqualTo(
+                NotificationIdentifier.of(NotificationType.CHALLENGE_RECEIVED, CHALLENGE, BOB, remindedAt));
+        assertThat(command.expiresAt()).isEqualTo(AT.plusSeconds(3600));
+    }
+
+    @Test
+    void acceptedChallenge_expiresTheInvitation() {
+        Notification invitation = notification(NotificationType.CHALLENGE_RECEIVED, CHALLENGE, BOB);
+        when(notifications.findBySource(CHALLENGE, NotificationType.CHALLENGE_RECEIVED))
+                .thenReturn(List.of(invitation));
+
+        handler.on(new ChallengeEvent.ChallengeAcceptedEvent(CHALLENGE_ID, CHALLENGER, OPPONENT, TOPIC, null, AT));
+
+        verify(commands).send(new NotificationCommand.ExpireNotificationCommand(invitation.notificationId()));
+        org.mockito.Mockito.verifyNoMoreInteractions(commands);
+    }
+
+    @Test
+    void openedChallengeRoom_tellsTheChallenger() {
+        handler.on(new ChallengeEvent.ChallengeRoomOpenedEvent(CHALLENGE_ID, CHALLENGER, OPPONENT, TOPIC,
+                new RoomIdentifier("room-1"), AT));
+
+        ArgumentCaptor<Object> sent = ArgumentCaptor.forClass(Object.class);
+        verify(commands).send(sent.capture());
+        NotificationCommand.CreateNotificationCommand command =
+                (NotificationCommand.CreateNotificationCommand) sent.getValue();
+        assertThat(command.type()).isEqualTo(NotificationType.CHALLENGE_ACCEPTED);
+        assertThat(command.recipientId()).isEqualTo(ALICE);
+        assertThat(command.sourceId()).isEqualTo(CHALLENGE);
+    }
+
+    @Test
+    void declinedChallenge_tellsTheChallenger() {
+        handler.on(new ChallengeEvent.ChallengeDeclinedEvent(CHALLENGE_ID, CHALLENGER, OPPONENT, TOPIC, AT));
+
+        NotificationCommand.CreateNotificationCommand command = created();
+        assertThat(command.type()).isEqualTo(NotificationType.CHALLENGE_DECLINED);
+        assertThat(command.recipientId()).isEqualTo(ALICE);
+        assertThat(command.sourceId()).isEqualTo(CHALLENGE);
+    }
+
+    @Test
+    void cancelledChallenge_deletesTheInvitation() {
+        Notification invitation = notification(NotificationType.CHALLENGE_RECEIVED, CHALLENGE, BOB);
+        when(notifications.findBySource(CHALLENGE, NotificationType.CHALLENGE_RECEIVED))
+                .thenReturn(List.of(invitation));
+
+        handler.on(new ChallengeEvent.ChallengeCancelledEvent(CHALLENGE_ID, CHALLENGER, OPPONENT,
+                ChallengeCancelReason.PLAYER_CANCELLED, AT));
+
+        verify(commands).send(new NotificationCommand.DeleteNotificationCommand(invitation.notificationId(), BOB));
+    }
+
+    @Test
+    void expiredChallenge_expiresTheInvitation() {
+        Notification invitation = notification(NotificationType.CHALLENGE_RECEIVED, CHALLENGE, BOB);
+        when(notifications.findBySource(CHALLENGE, NotificationType.CHALLENGE_RECEIVED))
+                .thenReturn(List.of(invitation));
+
+        handler.on(new ChallengeEvent.ChallengeExpiredEvent(CHALLENGE_ID, CHALLENGER, OPPONENT, AT));
+
+        verify(commands).send(new NotificationCommand.ExpireNotificationCommand(invitation.notificationId()));
+    }
+
+    @Test
+    void completedRoom_expiresTheWizz() {
+        Notification wizz = notification(NotificationType.WIZZ, BOB);
+        when(notifications.findBySource(ROOM, NotificationType.WIZZ)).thenReturn(List.of(wizz));
 
         handler.on(new RoomEvent.RoomCompletedEvent(
                 new RoomIdentifier("room-1"),
                 new com.joutio.matchmaking.domain.identifier.GameIdentifier("game-1"),
                 RoomOrigin.CHALLENGE,
-                new com.joutio.matchmaking.domain.identifier.PlayerIdentifier("alice"),
+                CHALLENGER,
                 Set.of(),
                 AT));
 
-        verify(commands).send(new NotificationCommand.AttachNotificationGameCommand(
-                accepted.notificationId(),
-                new GameIdentifier("game-1")));
+        verify(commands).send(new NotificationCommand.ExpireNotificationCommand(wizz.notificationId()));
     }
 }

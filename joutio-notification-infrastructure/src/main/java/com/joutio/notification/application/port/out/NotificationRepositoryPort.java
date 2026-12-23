@@ -1,4 +1,4 @@
-package com.joutio.notification.domain.port.out;
+package com.joutio.notification.application.port.out;
 
 import com.joutio.microservice.core.infrastructure.in.api.request.SearchRequest;
 import com.joutio.microservice.core.infrastructure.in.api.response.SearchResponse;

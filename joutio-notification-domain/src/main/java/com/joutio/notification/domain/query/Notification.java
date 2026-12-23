@@ -14,7 +14,7 @@ import org.jspecify.annotations.Nullable;
 import java.time.Instant;
 
 /**
- * Une notification de la boîte ({@code GetNotificationQuery}, {@code SearchNotificationsQuery}), construite par la
+ * Une notification de la boîte ({@code SearchNotificationsQuery}), construite par la
  * projection depuis ses faits. Rien que ses données : l'app compose l'acteur ({@code profile}) et le sujet
  * ({@code topic}) par leurs ids. Les champs optionnels dépendent du {@link NotificationType}.
  *
@@ -70,7 +70,6 @@ public record Notification(
     public Notification apply(NotificationEvent event, long sequence) {
         return switch (event) {
             case NotificationEvent.NotificationReadEvent read -> withReadAt(read.readAt(), sequence);
-            case NotificationEvent.NotificationUnreadEvent unread -> withReadAt(null, sequence);
             case NotificationEvent.NotificationExpiredEvent expired -> new Notification(
                     notificationId,
                     recipientId,
@@ -81,19 +80,6 @@ public record Notification(
                     gameId,
                     topicUnpublishReason,
                     expired.expiredAt(),
-                    readAt,
-                    createdAt,
-                    sequence);
-            case NotificationEvent.NotificationGameAttachedEvent attached -> new Notification(
-                    notificationId,
-                    recipientId,
-                    type,
-                    actorId,
-                    sourceId,
-                    topicId,
-                    attached.gameId(),
-                    topicUnpublishReason,
-                    expiresAt,
                     readAt,
                     createdAt,
                     sequence);

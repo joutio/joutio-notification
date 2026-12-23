@@ -1,5 +1,6 @@
 package com.joutio.notification.application.handler.event;
 
+import com.joutio.notification.application.port.out.PushDeviceRepositoryPort;
 import com.joutio.notification.domain.command.PushDeviceCommand.UnregisterPushDeviceCommand;
 import com.joutio.notification.domain.event.PushDeviceEvent;
 import com.joutio.notification.domain.identifier.InstallationIdentifier;
@@ -7,7 +8,6 @@ import com.joutio.notification.domain.identifier.PlayerIdentifier;
 import com.joutio.notification.domain.model.PushDevice;
 import com.joutio.notification.domain.model.PushPlatform;
 import com.joutio.notification.domain.model.PushToken;
-import com.joutio.notification.domain.port.out.PushDeviceRepositoryPort;
 import org.axonframework.commandhandling.gateway.CommandGateway;
 import org.junit.jupiter.api.Test;
 
@@ -41,8 +41,8 @@ class PushDevicePolicyTest {
 
         policy.on(new PushDeviceEvent.PushDeviceRegisteredEvent(ALICE, PHONE, TOKEN, PushPlatform.IOS, AT));
 
-        verify(commands).send(UnregisterPushDeviceCommand.of(BOB, PHONE, AT));
-        verify(commands).send(UnregisterPushDeviceCommand.of(ALICE, OLD_PHONE, AT));
+        verify(commands).send(UnregisterPushDeviceCommand.of(BOB, PHONE));
+        verify(commands).send(UnregisterPushDeviceCommand.of(ALICE, OLD_PHONE));
         verifyNoMoreInteractions(commands);
     }
 }

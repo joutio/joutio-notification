@@ -1,5 +1,9 @@
 package com.joutio.notification.application.service;
 
+import com.joutio.notification.application.port.out.NotificationPreferencesRepositoryPort;
+import com.joutio.notification.application.port.out.PushDeliveryRepositoryPort;
+import com.joutio.notification.application.port.out.PushDeviceRepositoryPort;
+import com.joutio.notification.application.port.out.PushSenderPort;
 import com.joutio.notification.domain.command.PushDeviceCommand.UnregisterPushDeviceCommand;
 import com.joutio.notification.domain.event.NotificationEvent.NotificationCreatedEvent;
 import com.joutio.notification.domain.identifier.NotificationIdentifier;
@@ -8,10 +12,6 @@ import com.joutio.notification.domain.model.PushDelivery;
 import com.joutio.notification.domain.model.PushDevice;
 import com.joutio.notification.domain.model.PushOutcome;
 import com.joutio.notification.domain.model.PushRules;
-import com.joutio.notification.domain.port.out.NotificationPreferencesRepositoryPort;
-import com.joutio.notification.domain.port.out.PushDeliveryRepositoryPort;
-import com.joutio.notification.domain.port.out.PushDeviceRepositoryPort;
-import com.joutio.notification.domain.port.out.PushSenderPort;
 import com.joutio.notification.domain.query.NotificationPreferences;
 import org.axonframework.commandhandling.gateway.CommandGateway;
 import org.jmolecules.ddd.annotation.Service;
@@ -151,7 +151,7 @@ public class PushDeliveryService {
         switch (outcome.status()) {
             case ACCEPTED -> deliveries.sent(delivery.deliveryId(), outcome.ticket(), now.plus(PushRules.RECEIPT_DELAY));
             case INVALID_TOKEN -> {
-                commands.send(UnregisterPushDeviceCommand.of(delivery.recipientId(), delivery.installationId(), now));
+                commands.send(UnregisterPushDeviceCommand.of(delivery.recipientId(), delivery.installationId()));
                 deliveries.finish(delivery.deliveryId());
             }
             case DELIVERED, REJECTED -> deliveries.finish(delivery.deliveryId());

@@ -42,26 +42,11 @@ public sealed interface NotificationEvent extends DomainEvent {
     ) implements NotificationEvent {
     }
 
-    record NotificationUnreadEvent(
-            NotificationIdentifier notificationId,
-            PlayerIdentifier recipientId,
-            Instant unreadAt
-    ) implements NotificationEvent {
-    }
-
     /** L'action n'est plus possible (invitation résolue, relance honorée ou close). */
     record NotificationExpiredEvent(
             NotificationIdentifier notificationId,
             PlayerIdentifier recipientId,
             Instant expiredAt
-    ) implements NotificationEvent {
-    }
-
-    /** La partie créée depuis la salle acceptée (lien vers l'arène après la purge de la salle). */
-    record NotificationGameAttachedEvent(
-            NotificationIdentifier notificationId,
-            PlayerIdentifier recipientId,
-            GameIdentifier gameId
     ) implements NotificationEvent {
     }
 

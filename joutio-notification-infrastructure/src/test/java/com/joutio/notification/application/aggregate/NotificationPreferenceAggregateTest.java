@@ -1,15 +1,15 @@
-package com.joutio.notification.domain.aggregate;
+package com.joutio.notification.application.aggregate;
 
 import com.joutio.notification.domain.command.NotificationPreferenceCommand;
 import com.joutio.notification.domain.command.PushDeviceCommand;
-import com.joutio.notification.domain.event.PushDeviceEvent;
-import com.joutio.notification.domain.identifier.InstallationIdentifier;
-import com.joutio.notification.domain.model.PushPlatform;
-import com.joutio.notification.domain.model.PushToken;
 import com.joutio.notification.domain.event.NotificationPreferenceEvent;
+import com.joutio.notification.domain.event.PushDeviceEvent;
 import com.joutio.notification.domain.exception.NotificationProblems;
+import com.joutio.notification.domain.identifier.InstallationIdentifier;
 import com.joutio.notification.domain.identifier.PlayerIdentifier;
 import com.joutio.notification.domain.model.NotificationCategory;
+import com.joutio.notification.domain.model.PushPlatform;
+import com.joutio.notification.domain.model.PushToken;
 import org.axonframework.test.aggregate.AggregateTestFixture;
 import org.junit.jupiter.api.Test;
 
@@ -29,41 +29,37 @@ class NotificationPreferenceAggregateTest {
 
     @Test
     void disable_firstTime_createsThePreferences() {
-        fixture.givenNoPriorActivity()
+        fixture.givenCurrentTime(AT)
                 .when(NotificationPreferenceCommand.DisableNotificationCategoryCommand.of(
                         PLAYER,
-                        NotificationCategory.ROOM,
-                        AT))
+                        NotificationCategory.ROOM))
                 .expectEvents(roomDisabled());
     }
 
     @Test
     void disable_alreadyDisabled_emitsNothing() {
-        fixture.given(roomDisabled())
+        fixture.givenCurrentTime(AT).andGiven(roomDisabled())
                 .when(NotificationPreferenceCommand.DisableNotificationCategoryCommand.of(
                         PLAYER,
-                        NotificationCategory.ROOM,
-                        AT))
+                        NotificationCategory.ROOM))
                 .expectNoEvents();
     }
 
     @Test
     void disable_account_isRefused() {
-        fixture.givenNoPriorActivity()
+        fixture.givenCurrentTime(AT)
                 .when(NotificationPreferenceCommand.DisableNotificationCategoryCommand.of(
                         PLAYER,
-                        NotificationCategory.ACCOUNT,
-                        AT))
+                        NotificationCategory.ACCOUNT))
                 .expectException(NotificationProblems.MandatoryCategoryProblem.class);
     }
 
     @Test
     void enable_disabledCategory() {
-        fixture.given(roomDisabled())
+        fixture.givenCurrentTime(AT).andGiven(roomDisabled())
                 .when(NotificationPreferenceCommand.EnableNotificationCategoryCommand.of(
                         PLAYER,
-                        NotificationCategory.ROOM,
-                        AT))
+                        NotificationCategory.ROOM))
                 .expectEvents(new NotificationPreferenceEvent.NotificationCategoryEnabledEvent(
                         PLAYER,
                         NotificationCategory.ROOM,
@@ -72,11 +68,10 @@ class NotificationPreferenceAggregateTest {
 
     @Test
     void enable_neverDisabled_emitsNothing() {
-        fixture.givenNoPriorActivity()
+        fixture.givenCurrentTime(AT)
                 .when(NotificationPreferenceCommand.EnableNotificationCategoryCommand.of(
                         PLAYER,
-                        NotificationCategory.FOLLOW,
-                        AT))
+                        NotificationCategory.FOLLOW))
                 .expectNoEvents();
     }
 
@@ -89,37 +84,37 @@ class NotificationPreferenceAggregateTest {
 
     @Test
     void register_newDevice_createsThePreferences() {
-        fixture.givenNoPriorActivity()
-                .when(PushDeviceCommand.RegisterPushDeviceCommand.of(PLAYER, PHONE, TOKEN, PushPlatform.IOS, AT))
+        fixture.givenCurrentTime(AT)
+                .when(PushDeviceCommand.RegisterPushDeviceCommand.of(PLAYER, PHONE, TOKEN, PushPlatform.IOS))
                 .expectEvents(phoneRegistered());
     }
 
     @Test
     void register_sameToken_emitsNothing() {
-        fixture.given(phoneRegistered())
-                .when(PushDeviceCommand.RegisterPushDeviceCommand.of(PLAYER, PHONE, TOKEN, PushPlatform.IOS, AT))
+        fixture.givenCurrentTime(AT).andGiven(phoneRegistered())
+                .when(PushDeviceCommand.RegisterPushDeviceCommand.of(PLAYER, PHONE, TOKEN, PushPlatform.IOS))
                 .expectNoEvents();
     }
 
     @Test
     void register_newToken_registersAgain() {
         PushToken rotated = new PushToken("ExponentPushToken[def]");
-        fixture.given(phoneRegistered())
-                .when(PushDeviceCommand.RegisterPushDeviceCommand.of(PLAYER, PHONE, rotated, PushPlatform.IOS, AT))
+        fixture.givenCurrentTime(AT).andGiven(phoneRegistered())
+                .when(PushDeviceCommand.RegisterPushDeviceCommand.of(PLAYER, PHONE, rotated, PushPlatform.IOS))
                 .expectEvents(new PushDeviceEvent.PushDeviceRegisteredEvent(PLAYER, PHONE, rotated, PushPlatform.IOS, AT));
     }
 
     @Test
     void unregister_registeredDevice() {
-        fixture.given(phoneRegistered())
-                .when(PushDeviceCommand.UnregisterPushDeviceCommand.of(PLAYER, PHONE, AT))
+        fixture.givenCurrentTime(AT).andGiven(phoneRegistered())
+                .when(PushDeviceCommand.UnregisterPushDeviceCommand.of(PLAYER, PHONE))
                 .expectEvents(new PushDeviceEvent.PushDeviceUnregisteredEvent(PLAYER, PHONE, AT));
     }
 
     @Test
     void unregister_unknownDevice_emitsNothing() {
-        fixture.givenNoPriorActivity()
-                .when(PushDeviceCommand.UnregisterPushDeviceCommand.of(PLAYER, PHONE, AT))
+        fixture.givenCurrentTime(AT)
+                .when(PushDeviceCommand.UnregisterPushDeviceCommand.of(PLAYER, PHONE))
                 .expectNoEvents();
     }
 

@@ -6,7 +6,6 @@ import com.joutio.notification.domain.model.NotificationCategory;
 import org.axonframework.modelling.command.TargetAggregateIdentifier;
 import org.jmolecules.architecture.cqrs.Command;
 
-import java.time.Instant;
 
 /** Les préférences de notification d'un joueur : une commande par changement, par catégorie. */
 public sealed interface NotificationPreferenceCommand {
@@ -16,18 +15,15 @@ public sealed interface NotificationPreferenceCommand {
     record EnableNotificationCategoryCommand(
             @TargetAggregateIdentifier NotificationPreferenceIdentifier preferenceId,
             PlayerIdentifier playerId,
-            NotificationCategory category,
-            Instant enabledAt
+            NotificationCategory category
     ) implements NotificationPreferenceCommand {
 
         public static EnableNotificationCategoryCommand of(PlayerIdentifier playerId,
-                                                           NotificationCategory category,
-                                                           Instant enabledAt) {
+                                                           NotificationCategory category) {
             return new EnableNotificationCategoryCommand(
                     NotificationPreferenceIdentifier.of(playerId),
                     playerId,
-                    category,
-                    enabledAt);
+                    category);
         }
     }
 
@@ -36,18 +32,15 @@ public sealed interface NotificationPreferenceCommand {
     record DisableNotificationCategoryCommand(
             @TargetAggregateIdentifier NotificationPreferenceIdentifier preferenceId,
             PlayerIdentifier playerId,
-            NotificationCategory category,
-            Instant disabledAt
+            NotificationCategory category
     ) implements NotificationPreferenceCommand {
 
         public static DisableNotificationCategoryCommand of(PlayerIdentifier playerId,
-                                                            NotificationCategory category,
-                                                            Instant disabledAt) {
+                                                            NotificationCategory category) {
             return new DisableNotificationCategoryCommand(
                     NotificationPreferenceIdentifier.of(playerId),
                     playerId,
-                    category,
-                    disabledAt);
+                    category);
         }
     }
 }

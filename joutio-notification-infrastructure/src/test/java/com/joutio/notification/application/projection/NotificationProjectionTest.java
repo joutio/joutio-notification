@@ -1,5 +1,7 @@
 package com.joutio.notification.application.projection;
 
+import com.joutio.notification.application.port.out.NotificationInboxRepositoryPort;
+import com.joutio.notification.application.port.out.NotificationRepositoryPort;
 import com.joutio.notification.application.service.NotificationInboxCounter;
 import com.joutio.notification.domain.event.NotificationEvent;
 import com.joutio.notification.domain.identifier.NotificationIdentifier;
@@ -7,8 +9,6 @@ import com.joutio.notification.domain.identifier.NotificationSourceIdentifier;
 import com.joutio.notification.domain.identifier.PlayerIdentifier;
 import com.joutio.notification.domain.model.ActorSnapshot;
 import com.joutio.notification.domain.model.NotificationType;
-import com.joutio.notification.domain.port.out.NotificationInboxRepositoryPort;
-import com.joutio.notification.domain.port.out.NotificationRepositoryPort;
 import com.joutio.notification.domain.query.Notification;
 import org.axonframework.queryhandling.QueryUpdateEmitter;
 import org.junit.jupiter.api.Test;
@@ -19,12 +19,12 @@ import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
-import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.ArgumentMatchers.eq;
 
 class NotificationProjectionTest {
 
@@ -57,7 +57,7 @@ class NotificationProjectionTest {
         verify(notifications).save(saved.capture());
         assertThat(saved.getValue().actorId()).isEqualTo(ALICE);
         assertThat(saved.getValue().unread()).isTrue();
-        verify(emitter).emit(eq(com.joutio.notification.domain.query.NotificationQuery.GetNotificationQuery.class),
+        verify(emitter).emit(eq(com.joutio.notification.domain.query.NotificationQuery.WatchNotificationsQuery.class),
                 any(java.util.function.Predicate.class), any(Object.class));
         verify(counter).recount(BOB);
     }
@@ -93,8 +93,7 @@ class NotificationProjectionTest {
 
         verify(notifications).delete(ID);
         verify(notifications, never()).save(any());
-        verify(emitter).complete(eq(com.joutio.notification.domain.query.NotificationQuery.GetNotificationQuery.class),
-                any(java.util.function.Predicate.class));
+        verifyNoInteractions(emitter);
         verify(counter).recount(BOB);
     }
 }
