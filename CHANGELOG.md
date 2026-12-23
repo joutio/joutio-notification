@@ -1,3 +1,9 @@
+## [0.6.1](https://github.com/joutio/joutio-notification/compare/v0.6.0...v0.6.1) (2026-12-23)
+
+### Bug Fixes
+
+* **deps:** pin the final domain releases ([0f1cadf](https://github.com/joutio/joutio-notification/commit/0f1cadf04e0c1f2c7332568b8c351ed9e7d7c697))
+
 ## [0.6.0](https://github.com/joutio/joutio-notification/compare/v0.5.0...v0.6.0) (2026-12-23)
 
 ### ⚠ BREAKING CHANGES
