@@ -1,3 +1,16 @@
+## [0.6.0](https://github.com/joutio/joutio-notification/compare/v0.5.0...v0.6.0) (2026-12-23)
+
+### ⚠ BREAKING CHANGES
+
+* domain contracts reshaped for the BFF screens; schema reset (V1 only).
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SY4koa9iWd37JKs7uutTNQ
+
+### Features
+
+* assemble notifications in the service and judge push devices ([54336b1](https://github.com/joutio/joutio-notification/commit/54336b14ee1e7e36ae2ae8b78ab3e3b68efa8113))
+
 ## [0.5.0](https://github.com/joutio/joutio-notification/compare/v0.4.3...v0.5.0) (2026-12-15)
 
 ### Features
